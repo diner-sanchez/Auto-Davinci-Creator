@@ -32,6 +32,117 @@ export interface TimelineInfo {
     projectName: string;
 }
 
+export interface MediaPoolFolder {
+    id: string;
+    parentId: string;
+    name: string;
+    path: string;
+    clipCount: number;
+    stale: boolean;
+    children: MediaPoolFolder[];
+}
+
+export interface MediaPoolFoldersResponse {
+    projectId: string;
+    projectName: string;
+    currentFolderId: string;
+    root: MediaPoolFolder;
+}
+
+export interface ResolveMarker {
+    frame: number;
+    color: string;
+    name: string;
+    note: string;
+    duration: number;
+    customData: string;
+}
+
+export type MediaPoolItemKind =
+    | 'video'
+    | 'audio'
+    | 'image'
+    | 'timeline'
+    | 'compound'
+    | 'unknown';
+
+export interface MediaPoolItem {
+    id: string;
+    name: string;
+    folderId: string;
+    folderPath: string;
+    kind: MediaPoolItemKind;
+    eligible: boolean;
+    offline: boolean;
+    filePath: string;
+    duration: string;
+    frameRate: string;
+    resolution: string;
+    codec: string;
+    audioChannels: string;
+    dateCreated: string;
+    startTimecode: string;
+    clipColor: string;
+    markers: ResolveMarker[];
+    metadata: Record<string, unknown>;
+    properties: Record<string, unknown>;
+}
+
+export interface FolderContentsResponse {
+    folderId: string;
+    folderName: string;
+    folderPath: string;
+    includeSubfolders: boolean;
+    items: MediaPoolItem[];
+}
+
+export interface ResolveTrackInfo {
+    index: number;
+    name: string;
+    enabled: boolean;
+    locked: boolean;
+    subtype: string;
+}
+
+export interface ResolveTimeline {
+    id: string;
+    name: string;
+    current: boolean;
+    startFrame: number;
+    endFrame: number;
+    startTimecode: string;
+    frameRate: string;
+    resolution: string;
+    tracks: {
+        video: ResolveTrackInfo[];
+        audio: ResolveTrackInfo[];
+        subtitle: ResolveTrackInfo[];
+    };
+}
+
+export interface TimelinesResponse {
+    projectId: string;
+    projectName: string;
+    currentTimelineId: string;
+    timelines: ResolveTimeline[];
+}
+
+export type ExplorerValidationCode =
+    | 'folder_not_found'
+    | 'timeline_not_found'
+    | 'folder_empty'
+    | 'no_eligible_media'
+    | 'contains_offline_media'
+    | 'no_unlocked_video_track';
+
+export interface ExplorerValidation {
+    valid: boolean;
+    errors: ExplorerValidationCode[];
+    warnings: ExplorerValidationCode[];
+    eligibleCount: number;
+    totalCount: number;
+}
+
 // Subtitle Interfaces
 export interface Word {
     word: string;
@@ -158,6 +269,11 @@ export interface Settings {
     selectedInputTracks: string[];
     selectedOutputTrack: string;
     selectedTemplate: Template;
+    selectedMediaPoolFolderId: string;
+    selectedMediaPoolFolderName: string;
+    selectedTargetTimelineId: string;
+    selectedTargetTimelineName: string;
+    includeMediaPoolSubfolders: boolean;
 
     // AutoSubs Caption settings
     presetId: string;

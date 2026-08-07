@@ -1,4 +1,11 @@
 {
+  "navigation": { "subtitles": "字幕", "mediaExplorer": "媒体池" },
+  "mediaExplorer": {
+    "folder": "文件夹", "audioChannels": "音频声道", "dateCreated": "创建日期",
+    "title": "媒体池和时间线", "noProject": "没有 Resolve 项目", "refresh": "刷新", "loading": "正在加载…", "folders": "媒体池文件夹", "includeSubfolders": "包含子文件夹", "files": "文件", "search": "搜索文件…", "emptyFolder": "没有匹配的文件", "timelines": "目标时间线", "noTimelines": "此项目中没有时间线", "current": "当前", "offline": "离线",
+    "path": "路径", "duration": "时长", "frameRate": "帧率", "resolution": "分辨率", "codec": "编解码器", "startTimecode": "起始时间码", "markers": "标记", "selectFile": "选择文件以查看元数据。", "selectionValid": "选择已就绪", "selectionInvalid": "选择需要检查", "eligibleCount": "{{total}} 个项目中有 {{eligible}} 个可用", "selectSourceAndTimeline": "请选择源文件夹和目标时间线。",
+    "validation": { "folder_not_found": "源文件夹已不存在。", "timeline_not_found": "目标时间线已不存在。", "folder_empty": "所选文件夹为空。", "no_eligible_media": "未找到在线的视频或音频。", "contains_offline_media": "离线媒体将被跳过。", "no_unlocked_video_track": "时间线没有未锁定的视频轨道。" }
+  },
   "settings": {
     "title": "设置",
     "description": "配置您的 AutoSubs 偏好和选项。",

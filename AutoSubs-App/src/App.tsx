@@ -22,6 +22,7 @@ import {
   listSubtitleDocumentIndex,
   type SubtitleDocumentListItem,
 } from "@/utils/file-utils"
+import { MediaPoolExplorer } from "@/components/media-pool/media-pool-explorer"
 
 const MIN_TRANSCRIPTION_PANEL_WIDTH = 370
 const MIN_SUBTITLE_PANEL_WIDTH = 280
@@ -46,6 +47,7 @@ export function ThemeToggle() {
 }
 
 function AppContentBody() {
+  const [workspace, setWorkspace] = React.useState<"subtitles" | "media-pool">("subtitles")
   const [showSubtitleViewer, setShowSubtitleViewer] = React.useState(() => {
     // Open by default on desktop if there's enough screen space
     const minRequiredWidth = MIN_TRANSCRIPTION_PANEL_WIDTH + MIN_SUBTITLE_PANEL_WIDTH + PANEL_GAP
@@ -297,11 +299,19 @@ function AppContentBody() {
   return (
     <TooltipProvider>
       <div className="flex flex-col h-screen overflow-hidden bg-background relative">
+        {workspace === "media-pool" ? (
+          <MediaPoolExplorer onBack={() => setWorkspace("subtitles")} />
+        ) : (
+          <>
           {/* Main Content Area with Resizable Panels */}
           <div ref={mainContentRef} className="flex-1 min-h-0 pb-0 relative">
             <div className="flex h-full min-w-0">
               <div className="min-h-0 min-w-[370px] flex-1 overflow-hidden">
                 <TranscriptionPanel
+                  onOpenMediaExplorer={() => {
+                    handleCloseSubtitleViewer()
+                    setWorkspace("media-pool")
+                  }}
                   onViewSubtitles={handleOpenSubtitleViewer}
                   onTranscriptCreated={handleTranscriptCreated}
                   isSubtitleViewerOpen={
@@ -352,6 +362,9 @@ function AppContentBody() {
               )}
             </div>
           </div>
+
+          </>
+        )}
 
           {showGettingStarted && <GettingStartedOverlay />}
           {showWhatsNew && <WhatsNewDialog />}

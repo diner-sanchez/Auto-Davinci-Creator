@@ -1,4 +1,11 @@
 {
+  "navigation": { "subtitles": "Субтитры", "mediaExplorer": "Медиапул" },
+  "mediaExplorer": {
+    "folder": "Папка", "audioChannels": "Аудиоканалы", "dateCreated": "Дата создания",
+    "title": "Медиапул и таймлайны", "noProject": "Нет проекта Resolve", "refresh": "Обновить", "loading": "Загрузка…", "folders": "Папки медиапула", "includeSubfolders": "Включая подпапки", "files": "Файлы", "search": "Поиск файлов…", "emptyFolder": "Подходящих файлов нет", "timelines": "Целевой таймлайн", "noTimelines": "В проекте нет таймлайнов", "current": "Текущий", "offline": "Не в сети",
+    "path": "Путь", "duration": "Длительность", "frameRate": "Частота кадров", "resolution": "Разрешение", "codec": "Кодек", "startTimecode": "Начальный таймкод", "markers": "Маркеры", "selectFile": "Выберите файл для просмотра метаданных.", "selectionValid": "Выбор готов", "selectionInvalid": "Выбор требует внимания", "eligibleCount": "Подходит {{eligible}} из {{total}} элементов", "selectSourceAndTimeline": "Выберите исходную папку и целевой таймлайн.",
+    "validation": { "folder_not_found": "Исходная папка больше не существует.", "timeline_not_found": "Целевой таймлайн больше не существует.", "folder_empty": "Выбранная папка пуста.", "no_eligible_media": "Нет доступного видео или аудио.", "contains_offline_media": "Недоступные медиа будут пропущены.", "no_unlocked_video_track": "На таймлайне нет разблокированных видеодорожек." }
+  },
   "settings": {
     "title": "Настройки",
     "description": "Настройте параметры и предпочтения AutoSubs.",

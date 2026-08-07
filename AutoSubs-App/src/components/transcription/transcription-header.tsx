@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import { PanelRight, RotateCcw } from "lucide-react";
+import { FolderTree, PanelRight, RotateCcw } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
@@ -14,6 +14,7 @@ import { SettingsDropdown } from "./settings-dropdown";
 
 interface TranscriptionHeaderProps {
   onViewSubtitles?: () => void;
+  onOpenMediaExplorer?: () => void;
   isSubtitleViewerOpen?: boolean;
 }
 
@@ -95,6 +96,7 @@ function UpdateStatusIndicator({
 
 export function TranscriptionHeader({
   onViewSubtitles,
+  onOpenMediaExplorer,
   isSubtitleViewerOpen = false,
 }: TranscriptionHeaderProps) {
   const { t } = useTranslation();
@@ -128,6 +130,24 @@ export function TranscriptionHeader({
         <div
           className="flex shrink-0 items-center"
         >
+          {onOpenMediaExplorer && (
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  aria-label={t("navigation.mediaExplorer")}
+                  onClick={onOpenMediaExplorer}
+                >
+                  <FolderTree />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent side="bottom">
+                {t("navigation.mediaExplorer")}
+              </TooltipContent>
+            </Tooltip>
+          )}
           <SettingsDropdown />
           {onViewSubtitles && !isSubtitleViewerOpen && (
             <Tooltip>

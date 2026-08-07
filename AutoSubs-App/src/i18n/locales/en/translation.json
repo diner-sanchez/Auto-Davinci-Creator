@@ -1,4 +1,11 @@
 {
+  "navigation": { "subtitles": "Subtitles", "mediaExplorer": "Media Pool" },
+  "mediaExplorer": {
+    "folder": "Folder", "audioChannels": "Audio channels", "dateCreated": "Date created",
+    "title": "Media Pool & timelines", "noProject": "No Resolve project", "refresh": "Refresh", "loading": "Loading…", "folders": "Media Pool folders", "includeSubfolders": "Include subfolders", "files": "Files", "search": "Search files…", "emptyFolder": "No matching files", "timelines": "Target timeline", "noTimelines": "No timelines in this project", "current": "Current", "offline": "Offline",
+    "path": "Path", "duration": "Duration", "frameRate": "Frame rate", "resolution": "Resolution", "codec": "Codec", "startTimecode": "Start timecode", "markers": "Markers", "selectFile": "Select a file to inspect its metadata.", "selectionValid": "Selection is ready", "selectionInvalid": "Selection needs attention", "eligibleCount": "{{eligible}} of {{total}} items are eligible", "selectSourceAndTimeline": "Select a source folder and target timeline.",
+    "validation": { "folder_not_found": "The source folder no longer exists.", "timeline_not_found": "The target timeline no longer exists.", "folder_empty": "The selected folder is empty.", "no_eligible_media": "No online video or audio was found.", "contains_offline_media": "Offline media will be skipped.", "no_unlocked_video_track": "The timeline has no unlocked video track." }
+  },
   "settings": {
     "title": "Settings",
     "description": "Configure your AutoSubs preferences and options.",

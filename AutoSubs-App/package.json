@@ -7,6 +7,7 @@
     "dev": "npm run dev:win",
     "build": "npm run build:web",
     "build:web": "tsc && vite build",
+    "test:media-explorer": "node scripts/test-media-explorer-contract.mjs",
     "build:tauri-prep": "npm run build:web",
     "preview": "vite preview",
     "tauri": "tauri",

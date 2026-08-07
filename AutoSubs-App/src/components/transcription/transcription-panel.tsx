@@ -18,12 +18,14 @@ import { describeError } from "./utils";
 
 interface TranscriptionPanelProps {
   onViewSubtitles?: () => void;
+  onOpenMediaExplorer?: () => void;
   onTranscriptCreated?: () => void | Promise<void>;
   isSubtitleViewerOpen?: boolean;
 }
 
 export function TranscriptionPanel({
   onViewSubtitles,
+  onOpenMediaExplorer,
   onTranscriptCreated,
   isSubtitleViewerOpen = false,
 }: TranscriptionPanelProps = {}) {
@@ -364,6 +366,7 @@ export function TranscriptionPanel({
             progressContainerRef={progressContainerRef}
             onExportToFile={handleExportToFile}
             onViewSubtitles={onViewSubtitles}
+            onOpenMediaExplorer={onOpenMediaExplorer}
             isSubtitleViewerOpen={isSubtitleViewerOpen}
             timelineInfo={timelineInfo}
             onStart={handleStartTranscription}

@@ -61,6 +61,11 @@ export const DEFAULT_SETTINGS: Settings = {
   selectedInputTracks: ["1"],
   selectedOutputTrack: "1",
   selectedTemplate: { value: "Default Template", label: "Default Template" },
+  selectedMediaPoolFolderId: "",
+  selectedMediaPoolFolderName: "",
+  selectedTargetTimelineId: "",
+  selectedTargetTimelineName: "",
+  includeMediaPoolSubfolders: true,
 
   // AutoSubs Caption settings
   presetId: DEFAULT_PRESET_ID,

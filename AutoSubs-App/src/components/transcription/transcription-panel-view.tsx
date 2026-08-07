@@ -37,6 +37,7 @@ export interface TranscriptionPanelViewProps {
   progressContainerRef: React.RefObject<HTMLDivElement>;
   onExportToFile: () => void;
   onViewSubtitles?: () => void;
+  onOpenMediaExplorer?: () => void;
   isSubtitleViewerOpen?: boolean;
   timelineInfo: TimelineInfo;
   onStart?: () => void;
@@ -60,6 +61,7 @@ export function TranscriptionPanelView({
   progressContainerRef,
   onExportToFile,
   onViewSubtitles,
+  onOpenMediaExplorer,
   isSubtitleViewerOpen = false,
   timelineInfo,
   onStart,
@@ -134,6 +136,7 @@ export function TranscriptionPanelView({
     <div className="h-full flex flex-col relative">
       <TranscriptionHeader
         onViewSubtitles={onViewSubtitles}
+        onOpenMediaExplorer={onOpenMediaExplorer}
         isSubtitleViewerOpen={isSubtitleViewerOpen}
       />
 

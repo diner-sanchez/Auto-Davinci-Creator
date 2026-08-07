@@ -1,4 +1,11 @@
 {
+  "navigation": { "subtitles": "Sous-titres", "mediaExplorer": "Media Pool" },
+  "mediaExplorer": {
+    "folder": "Dossier", "audioChannels": "Canaux audio", "dateCreated": "Date de création",
+    "title": "Media Pool et timelines", "noProject": "Aucun projet Resolve", "refresh": "Actualiser", "loading": "Chargement…", "folders": "Dossiers du Media Pool", "includeSubfolders": "Inclure les sous-dossiers", "files": "Fichiers", "search": "Rechercher des fichiers…", "emptyFolder": "Aucun fichier correspondant", "timelines": "Timeline cible", "noTimelines": "Aucune timeline dans ce projet", "current": "Actuelle", "offline": "Hors ligne",
+    "path": "Chemin", "duration": "Durée", "frameRate": "Fréquence d’images", "resolution": "Résolution", "codec": "Codec", "startTimecode": "Timecode de début", "markers": "Marqueurs", "selectFile": "Sélectionnez un fichier pour afficher ses métadonnées.", "selectionValid": "La sélection est prête", "selectionInvalid": "La sélection nécessite votre attention", "eligibleCount": "{{eligible}} éléments sur {{total}} sont éligibles", "selectSourceAndTimeline": "Sélectionnez un dossier source et une timeline cible.",
+    "validation": { "folder_not_found": "Le dossier source n’existe plus.", "timeline_not_found": "La timeline cible n’existe plus.", "folder_empty": "Le dossier sélectionné est vide.", "no_eligible_media": "Aucune vidéo ou piste audio en ligne trouvée.", "contains_offline_media": "Les médias hors ligne seront ignorés.", "no_unlocked_video_track": "La timeline ne contient aucune piste vidéo déverrouillée." }
+  },
   "settings": {
     "title": "Paramètres",
     "description": "Configurez vos préférences et options AutoSubs.",

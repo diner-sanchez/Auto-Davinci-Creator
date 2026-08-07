@@ -1,4 +1,11 @@
 {
+  "navigation": { "subtitles": "Subtítulos", "mediaExplorer": "Media Pool" },
+  "mediaExplorer": {
+    "folder": "Carpeta", "audioChannels": "Canales de audio", "dateCreated": "Fecha de creación",
+    "title": "Media Pool y timelines", "noProject": "Sin proyecto de Resolve", "refresh": "Actualizar", "loading": "Cargando…", "folders": "Carpetas de Media Pool", "includeSubfolders": "Incluir subcarpetas", "files": "Archivos", "search": "Buscar archivos…", "emptyFolder": "No hay archivos coincidentes", "timelines": "Timeline de destino", "noTimelines": "No hay timelines en este proyecto", "current": "Actual", "offline": "Sin conexión",
+    "path": "Ruta", "duration": "Duración", "frameRate": "Fotogramas por segundo", "resolution": "Resolución", "codec": "Códec", "startTimecode": "Código de tiempo inicial", "markers": "Marcadores", "selectFile": "Selecciona un archivo para ver sus metadatos.", "selectionValid": "La selección está lista", "selectionInvalid": "La selección requiere atención", "eligibleCount": "{{eligible}} de {{total}} elementos son elegibles", "selectSourceAndTimeline": "Selecciona una carpeta de origen y un timeline de destino.",
+    "validation": { "folder_not_found": "La carpeta de origen ya no existe.", "timeline_not_found": "El timeline de destino ya no existe.", "folder_empty": "La carpeta seleccionada está vacía.", "no_eligible_media": "No se encontró video o audio conectado.", "contains_offline_media": "Los medios sin conexión se omitirán.", "no_unlocked_video_track": "El timeline no tiene pistas de video desbloqueadas." }
+  },
   "settings": {
     "title": "Ajustes",
     "description": "Configura tus preferencias y opciones de AutoSubs.",

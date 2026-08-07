@@ -479,6 +479,324 @@ function GetVersion()
     return { version = VERSION }
 end
 
+-- Read-only Media Pool and timeline discovery used by the editor workspace.
+-- All methods below are documented in Resolve's installed scripting README.
+-- IDs come from Resolve and remain stable for the lifetime of the project.
+local function call_or(object, methodName, fallback, ...)
+    if object == nil or type(object[methodName]) ~= "function" then
+        return fallback
+    end
+    local ok, result = pcall(object[methodName], object, ...)
+    if not ok or result == nil then
+        return fallback
+    end
+    return result
+end
+
+local function call_table(object, methodName, ...)
+    local result = call_or(object, methodName, {}, ...)
+    return type(result) == "table" and result or {}
+end
+
+local function folder_id(folder)
+    return tostring(call_or(folder, "GetUniqueId", ""))
+end
+
+local function find_media_pool_folder(folder, wantedId, parentPath)
+    local name = tostring(call_or(folder, "GetName", ""))
+    local path = (parentPath == nil or parentPath == "") and name or (parentPath .. "/" .. name)
+    if folder_id(folder) == wantedId then
+        return folder, path
+    end
+    for _, child in ipairs(call_table(folder, "GetSubFolderList")) do
+        local match, matchPath = find_media_pool_folder(child, wantedId, path)
+        if match then
+            return match, matchPath
+        end
+    end
+    return nil
+end
+
+local function marker_list(item)
+    local result = {}
+    for frame, marker in pairs(call_table(item, "GetMarkers")) do
+        if type(marker) ~= "table" then marker = {} end
+        table.insert(result, {
+            frame = tonumber(frame) or 0,
+            color = marker.color or "",
+            name = marker.name or "",
+            note = marker.note or "",
+            duration = tonumber(marker.duration) or 0,
+            customData = marker.customData or ""
+        })
+    end
+    table.sort(result, function(a, b) return a.frame < b.frame end)
+    return result
+end
+
+local function first_property(properties, names)
+    for _, name in ipairs(names) do
+        local value = properties[name]
+        if value ~= nil and tostring(value) ~= "" then
+            return tostring(value)
+        end
+    end
+    return ""
+end
+
+local image_extensions = {
+    jpg = true, jpeg = true, png = true, tif = true, tiff = true,
+    bmp = true, gif = true, dpx = true, exr = true
+}
+
+local function classify_media(item, properties)
+    local clipType = string.lower(first_property(properties, { "Type", "Clip Type" }))
+    if call_or(item, "GetTimeline", nil) ~= nil then return "timeline" end
+    if string.find(clipType, "compound", 1, true) then return "compound" end
+    local filePath = string.lower(first_property(properties, { "File Path", "Path" }))
+    local extension = string.match(filePath, "%.([^%.\\/]*)$")
+    if image_extensions[extension or ""] or
+        string.find(clipType, "still", 1, true) or string.find(clipType, "image", 1, true) then
+        return "image"
+    end
+    local resolution = first_property(properties, { "Resolution" })
+    local audioChannels = first_property(properties, { "Audio Ch", "Audio Channels" })
+    if resolution == "" and (audioChannels ~= "" or string.find(clipType, "audio", 1, true) or
+            string.find(clipType, "аудио", 1, true) or string.find(clipType, "オーディオ", 1, true) or
+            string.find(clipType, "오디오", 1, true) or string.find(clipType, "音频", 1, true)) then
+        return "audio"
+    end
+    if clipType == "" then return "unknown" end
+    return "video"
+end
+
+local function is_offline(properties)
+    local status = string.lower(first_property(properties, { "Online Status", "Status", "Offline" }))
+    return status == "offline" or status == "true" or status == "1" or
+        status == "hors ligne" or status == "sin conexión" or status == "не в сети" or
+        status == "オフライン" or status == "오프라인" or status == "离线"
+end
+
+local function serialize_media_item(item, folder, folderPath)
+    local properties = call_table(item, "GetClipProperty")
+    local metadata = call_table(item, "GetMetadata")
+    local kind = classify_media(item, properties)
+    local offline = is_offline(properties)
+    local id = call_or(item, "GetUniqueId", "")
+    if id == "" then id = call_or(item, "GetMediaId", "") end
+
+    return {
+        id = tostring(id),
+        name = tostring(call_or(item, "GetName", first_property(properties, { "Clip Name" }))),
+        folderId = folder_id(folder),
+        folderPath = folderPath,
+        kind = kind,
+        eligible = (kind == "video" or kind == "audio") and not offline,
+        offline = offline,
+        filePath = first_property(properties, { "File Path", "Path" }),
+        duration = first_property(properties, { "Duration" }),
+        frameRate = first_property(properties, { "FPS", "Frame Rate" }),
+        resolution = first_property(properties, { "Resolution" }),
+        codec = first_property(properties, { "Video Codec", "Codec" }),
+        audioChannels = first_property(properties, { "Audio Ch", "Audio Channels" }),
+        dateCreated = first_property(properties, { "Date Created", "Date Added" }),
+        startTimecode = first_property(properties, { "Start TC", "Start Timecode" }),
+        clipColor = tostring(call_or(item, "GetClipColor", "")),
+        markers = marker_list(item),
+        metadata = metadata,
+        properties = properties
+    }
+end
+
+local function serialize_folder(folder, parentId, parentPath)
+    local name = tostring(call_or(folder, "GetName", ""))
+    local path = parentPath == "" and name or (parentPath .. "/" .. name)
+    local children = {}
+    for _, child in ipairs(call_table(folder, "GetSubFolderList")) do
+        table.insert(children, serialize_folder(child, folder_id(folder), path))
+    end
+    return {
+        id = folder_id(folder),
+        parentId = parentId or "",
+        name = name,
+        path = path,
+        clipCount = #call_table(folder, "GetClipList"),
+        stale = call_or(folder, "GetIsFolderStale", false) == true,
+        children = children
+    }
+end
+
+local function collect_folder_items(folder, folderPath, includeSubfolders, output)
+    for _, item in ipairs(call_table(folder, "GetClipList")) do
+        table.insert(output, serialize_media_item(item, folder, folderPath))
+    end
+    if includeSubfolders then
+        for _, child in ipairs(call_table(folder, "GetSubFolderList")) do
+            local childName = tostring(call_or(child, "GetName", ""))
+            collect_folder_items(child, folderPath .. "/" .. childName, true, output)
+        end
+    end
+end
+
+local function count_folder_media(folder, includeSubfolders, stats)
+    for _, item in ipairs(call_table(folder, "GetClipList")) do
+        local properties = call_table(item, "GetClipProperty")
+        local kind = classify_media(item, properties)
+        local offline = is_offline(properties)
+        stats.total = stats.total + 1
+        if (kind == "video" or kind == "audio") and not offline then
+            stats.eligible = stats.eligible + 1
+        end
+        if offline then stats.hasOffline = true end
+    end
+    if includeSubfolders then
+        for _, child in ipairs(call_table(folder, "GetSubFolderList")) do
+            count_folder_media(child, true, stats)
+        end
+    end
+end
+
+function GetMediaPoolFolders()
+    refresh_project()
+    local root = mediaPool:GetRootFolder()
+    local current = mediaPool:GetCurrentFolder()
+    return {
+        projectId = tostring(project:GetUniqueId()),
+        projectName = tostring(project:GetName()),
+        currentFolderId = current and folder_id(current) or folder_id(root),
+        root = serialize_folder(root, nil, "")
+    }
+end
+
+function GetFolderContents(folderId, includeSubfolders)
+    refresh_project()
+    local root = mediaPool:GetRootFolder()
+    local folder, folderPath = find_media_pool_folder(root, tostring(folderId or ""))
+    if not folder then
+        return make_error("Media Pool folder not found", "The selected folder no longer exists in the current project")
+    end
+
+    local items = {}
+    collect_folder_items(folder, folderPath, includeSubfolders == true, items)
+    return {
+        folderId = folder_id(folder),
+        folderName = tostring(folder:GetName()),
+        folderPath = folderPath,
+        includeSubfolders = includeSubfolders == true,
+        items = items
+    }
+end
+
+local function serialize_track(timeline, trackType, index)
+    return {
+        index = index,
+        name = tostring(call_or(timeline, "GetTrackName", trackType .. " " .. index, trackType, index)),
+        enabled = call_or(timeline, "GetIsTrackEnabled", true, trackType, index) == true,
+        locked = call_or(timeline, "GetIsTrackLocked", false, trackType, index) == true,
+        subtype = tostring(call_or(timeline, "GetTrackSubType", "", trackType, index))
+    }
+end
+
+local function serialize_tracks(timeline, trackType)
+    local tracks = {}
+    local count = tonumber(call_or(timeline, "GetTrackCount", 0, trackType)) or 0
+    for index = 1, count do
+        table.insert(tracks, serialize_track(timeline, trackType, index))
+    end
+    return tracks
+end
+
+local function serialize_timeline(timeline, currentId)
+    local id = tostring(call_or(timeline, "GetUniqueId", ""))
+    local width = tostring(call_or(timeline, "GetSetting", "", "timelineResolutionWidth"))
+    local height = tostring(call_or(timeline, "GetSetting", "", "timelineResolutionHeight"))
+    return {
+        id = id,
+        name = tostring(call_or(timeline, "GetName", "")),
+        current = id == currentId,
+        startFrame = tonumber(call_or(timeline, "GetStartFrame", 0)) or 0,
+        endFrame = tonumber(call_or(timeline, "GetEndFrame", 0)) or 0,
+        startTimecode = tostring(call_or(timeline, "GetStartTimecode", "")),
+        frameRate = tostring(call_or(timeline, "GetSetting", "", "timelineFrameRate")),
+        resolution = width ~= "" and height ~= "" and (width .. "x" .. height) or "",
+        tracks = {
+            video = serialize_tracks(timeline, "video"),
+            audio = serialize_tracks(timeline, "audio"),
+            subtitle = serialize_tracks(timeline, "subtitle")
+        }
+    }
+end
+
+function GetTimelines()
+    refresh_project()
+    local current = project:GetCurrentTimeline()
+    local currentId = current and tostring(current:GetUniqueId()) or ""
+    local timelines = {}
+    for index = 1, project:GetTimelineCount() do
+        local timeline = project:GetTimelineByIndex(index)
+        if timeline then
+            table.insert(timelines, serialize_timeline(timeline, currentId))
+        end
+    end
+    return {
+        projectId = tostring(project:GetUniqueId()),
+        projectName = tostring(project:GetName()),
+        currentTimelineId = currentId,
+        timelines = timelines
+    }
+end
+
+function ValidateExplorerSelection(folderId, timelineId, includeSubfolders)
+    refresh_project()
+    local errors = {}
+    local warnings = {}
+    local root = mediaPool:GetRootFolder()
+    local folder = find_media_pool_folder(root, tostring(folderId or ""))
+    if not folder then
+        table.insert(errors, "folder_not_found")
+    end
+
+    local target = nil
+    for index = 1, project:GetTimelineCount() do
+        local timeline = project:GetTimelineByIndex(index)
+        if timeline and tostring(timeline:GetUniqueId()) == tostring(timelineId or "") then
+            target = timeline
+            break
+        end
+    end
+    if not target then
+        table.insert(errors, "timeline_not_found")
+    end
+
+    local eligibleCount = 0
+    local totalCount = 0
+    if folder then
+        local stats = { total = 0, eligible = 0, hasOffline = false }
+        count_folder_media(folder, includeSubfolders == true, stats)
+        totalCount = stats.total
+        eligibleCount = stats.eligible
+        if totalCount == 0 then table.insert(errors, "folder_empty") end
+        if totalCount > 0 and eligibleCount == 0 then table.insert(errors, "no_eligible_media") end
+        if stats.hasOffline then table.insert(warnings, "contains_offline_media") end
+    end
+
+    if target then
+        local unlockedVideoTrack = false
+        for _, track in ipairs(serialize_tracks(target, "video")) do
+            if not track.locked then unlockedVideoTrack = true break end
+        end
+        if not unlockedVideoTrack then table.insert(warnings, "no_unlocked_video_track") end
+    end
+
+    return {
+        valid = #errors == 0,
+        errors = errors,
+        warnings = warnings,
+        eligibleCount = eligibleCount,
+        totalCount = totalCount
+    }
+end
+
 -- Get a list of possible output tracks for subtitles
 get_video_tracks = function()
     local tracks = {}
@@ -2119,6 +2437,19 @@ function StartServer()
                                 print("[AutoSubs Server] Retrieving Timeline Info...")
                                 local timelineInfo = GetTimelineInfo()
                                 body = safe_json(timelineInfo)
+                            elseif data.func == "GetMediaPoolFolders" then
+                                print("[AutoSubs Server] Retrieving Media Pool folders...")
+                                body = safe_json(GetMediaPoolFolders())
+                            elseif data.func == "GetFolderContents" then
+                                print("[AutoSubs Server] Retrieving Media Pool folder contents...")
+                                body = safe_json(GetFolderContents(data.folderId, data.includeSubfolders))
+                            elseif data.func == "GetTimelines" then
+                                print("[AutoSubs Server] Retrieving project timelines...")
+                                body = safe_json(GetTimelines())
+                            elseif data.func == "ValidateExplorerSelection" then
+                                print("[AutoSubs Server] Validating Media Pool selection...")
+                                body = safe_json(ValidateExplorerSelection(data.folderId, data.timelineId,
+                                    data.includeSubfolders))
                             elseif data.func == "GetTemplates" then
                                 print("[AutoSubs Server] Retrieving Templates...")
                                 local templates = GetTemplates()

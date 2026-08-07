@@ -1,4 +1,11 @@
 {
+  "navigation": { "subtitles": "Untertitel", "mediaExplorer": "Media Pool" },
+  "mediaExplorer": {
+    "folder": "Ordner", "audioChannels": "Audiokanäle", "dateCreated": "Erstellungsdatum",
+    "title": "Media Pool und Timelines", "noProject": "Kein Resolve-Projekt", "refresh": "Aktualisieren", "loading": "Wird geladen…", "folders": "Media-Pool-Ordner", "includeSubfolders": "Unterordner einbeziehen", "files": "Dateien", "search": "Dateien suchen…", "emptyFolder": "Keine passenden Dateien", "timelines": "Ziel-Timeline", "noTimelines": "Keine Timelines in diesem Projekt", "current": "Aktuell", "offline": "Offline",
+    "path": "Pfad", "duration": "Dauer", "frameRate": "Bildrate", "resolution": "Auflösung", "codec": "Codec", "startTimecode": "Start-Timecode", "markers": "Marker", "selectFile": "Datei auswählen, um Metadaten anzuzeigen.", "selectionValid": "Auswahl ist bereit", "selectionInvalid": "Auswahl erfordert Aufmerksamkeit", "eligibleCount": "{{eligible}} von {{total}} Elementen sind geeignet", "selectSourceAndTimeline": "Quellordner und Ziel-Timeline auswählen.",
+    "validation": { "folder_not_found": "Der Quellordner existiert nicht mehr.", "timeline_not_found": "Die Ziel-Timeline existiert nicht mehr.", "folder_empty": "Der ausgewählte Ordner ist leer.", "no_eligible_media": "Kein Online-Video oder -Audio gefunden.", "contains_offline_media": "Offline-Medien werden übersprungen.", "no_unlocked_video_track": "Die Timeline hat keine entsperrte Videospur." }
+  },
   "settings": {
     "title": "Einstellungen",
     "description": "Konfiguriere deine AutoSubs-Einstellungen und Optionen.",
