@@ -1,15 +1,9 @@
-# Fase 3 del fork — explorador de Media Pool y timelines
+# Fase 3 — explorador de Media Pool y timelines
 
 - Fecha: 2026-08-07
 - Base: `f608b0c` (`docs: add session continuation handoff`)
-- Correspondencia de producto: Fase 2 de `docs/product-spec.md`
 
 ## Alcance
-
-La numeración interna del fork ya había usado «Fase 2» para consolidar la
-superficie exclusiva Windows x64 + Resolve. Por eso este incremento se registra
-como Fase 3 del fork, aunque implementa la Fase 2 funcional de la especificación
-de producto.
 
 El incremento incorpora una nueva superficie de solo lectura que permite:
 

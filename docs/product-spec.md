@@ -1038,16 +1038,23 @@ Desarrolla el proyecto en estas fases:
 - Crear documento de arquitectura.
 - Registrar una línea base funcional.
 
-## Fase 1: edición exclusiva para Resolve
+## Fase 1: baseline reproducible de Windows x64
 
-- Crear perfil Windows x64.
+- Crear el perfil de build Windows x64.
+- Fijar y validar los requisitos de toolchain.
+- Preparar FFmpeg con versión y checksum controlados.
+- Compilar frontend, crates Rust e instalador NSIS sin cambios funcionales.
+- Registrar comandos, artefactos, warnings y evidencia reproducible.
+
+## Fase 2: edición exclusiva para Resolve
+
 - Retirar de la interfaz los modos standalone y Adobe.
 - Conservar únicamente DaVinci Resolve.
 - Eliminar dependencias exclusivas de otros modos cuando sea seguro.
 - Verificar transcripción y subtítulos.
-- Crear instalador preliminar.
+- Limitar el instalador y los recursos empaquetados a Windows y Resolve.
 
-## Fase 2: explorador de Media Pool y timelines
+## Fase 3: explorador de Media Pool y timelines
 
 - Mostrar carpetas.
 - Mostrar archivos.
@@ -1057,7 +1064,7 @@ Desarrolla el proyecto en estas fases:
 - Leer metadatos.
 - Añadir validaciones.
 
-## Fase 3: pipeline de análisis básico
+## Fase 4: pipeline de análisis básico
 
 - Preprocesamiento.
 - Transcripción.
@@ -1067,7 +1074,7 @@ Desarrolla el proyecto en estas fases:
 - Caché.
 - Estado de trabajos.
 
-## Fase 4: selección básica de highlights
+## Fase 5: selección básica de highlights
 
 - Generar candidatos.
 - Puntuar texto, audio y calidad.
@@ -1075,7 +1082,7 @@ Desarrolla el proyecto en estas fases:
 - Mostrar resultados.
 - Permitir revisión manual.
 
-## Fase 5: sistema de arquetipos
+## Fase 6: sistema de arquetipos
 
 - Definir esquema JSON o YAML.
 - Implementar los arquetipos iniciales.
@@ -1083,7 +1090,7 @@ Desarrolla el proyecto en estas fases:
 - Generar secuencias.
 - Validar duraciones y roles.
 
-## Fase 6: escritura en timeline
+## Fase 7: escritura en timeline
 
 - Crear o duplicar timeline.
 - Insertar clips con rangos exactos.
@@ -1092,7 +1099,7 @@ Desarrolla el proyecto en estas fases:
 - Registrar operaciones.
 - Validar el resultado.
 
-## Fase 7: análisis multimodal avanzado
+## Fase 8: análisis multimodal avanzado
 
 - Analizar keyframes.
 - Detectar rostros, encuadres y público.
@@ -1100,7 +1107,7 @@ Desarrolla el proyecto en estas fases:
 - Mejorar el score.
 - Mantener funcionamiento básico sin GPU.
 
-## Fase 8: endurecimiento
+## Fase 9: endurecimiento
 
 - Pruebas completas.
 - Recuperación ante fallos.
