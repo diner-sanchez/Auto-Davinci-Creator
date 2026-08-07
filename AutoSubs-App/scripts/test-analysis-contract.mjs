@@ -6,8 +6,9 @@ const root = process.cwd()
 const main = fs.readFileSync(path.join(root, 'src-tauri/src/main.rs'), 'utf8')
 const backend = fs.readFileSync(path.join(root, 'src-tauri/src/analysis_jobs.rs'), 'utf8')
 const frontend = fs.readFileSync(path.join(root, 'src/api/analysis-api.ts'), 'utf8')
+const explorer = fs.readFileSync(path.join(root, 'src/components/media-pool/media-pool-explorer.tsx'), 'utf8')
 const commands = [
-  'start_analysis_job', 'list_analysis_jobs', 'get_analysis_job',
+  'start_analysis_job', 'list_analysis_jobs', 'get_analysis_job', 'save_analysis_job',
   'cancel_analysis_job', 'retry_analysis_job', 'delete_analysis_job',
   'rescore_analysis_job', 'review_highlight_candidate',
   'review_all_highlight_candidates',
@@ -16,9 +17,12 @@ const commands = [
 for (const command of commands) {
   if (!main.includes(`analysis_jobs::${command}`)) throw new Error(`Tauri command not registered: ${command}`)
   if (!backend.includes(`fn ${command}`)) throw new Error(`Backend command missing: ${command}`)
+  if (!frontend.includes(`'${command}'`)) throw new Error(`Frontend invoke missing: ${command}`)
 }
 if (!backend.includes('"analysis-job-event"')) throw new Error('Analysis event is not emitted')
 if (frontend.includes('127.0.0.1:56002')) throw new Error('Analysis frontend must not call the Lua server')
+if (!explorer.includes('saveCurrentAnalysis')) throw new Error('Explicit analysis save action is missing')
+if (!explorer.includes('deleteConfirmationOpen')) throw new Error('Analysis deletion must require confirmation')
 
 const localesDir = path.join(root, 'src/i18n/locales')
 const locales = fs.readdirSync(localesDir).filter((name) => fs.existsSync(path.join(localesDir, name, 'translation.json')))

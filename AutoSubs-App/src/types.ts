@@ -246,6 +246,8 @@ export interface AnalysisJob {
     progress: number;
     attempts: number;
     cancelRequested: boolean;
+    isSaved: boolean;
+    savedAt: string | null;
     assets: AssetAnalysis[];
     createdAt: string;
     updatedAt: string;
@@ -263,6 +265,8 @@ export interface AnalysisJobSummary {
     failedAssetCount: number;
     createdAt: string;
     updatedAt: string;
+    isSaved: boolean;
+    savedAt: string | null;
 }
 
 export interface AnalysisJobEvent {

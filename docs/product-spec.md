@@ -1081,6 +1081,8 @@ Desarrolla el proyecto en estas fases:
 - Eliminar duplicados.
 - Mostrar resultados.
 - Permitir revisión manual.
+- Guardar explícitamente los análisis que deben permanecer en el historial.
+- Limpiar en el siguiente inicio los borradores terminales no guardados.
 
 ## Fase 6: sistema de arquetipos
 

@@ -714,8 +714,16 @@ pub struct AnalysisJob {
     pub updated_at: DateTime<Utc>,
     pub completed_at: Option<DateTime<Utc>>,
     pub cancel_requested: bool,
+    #[serde(default = "legacy_analysis_job_is_saved")]
+    pub is_saved: bool,
+    #[serde(default)]
+    pub saved_at: Option<DateTime<Utc>>,
     #[serde(default)]
     pub assets: Vec<AssetAnalysis>,
+}
+
+fn legacy_analysis_job_is_saved() -> bool {
+    true
 }
 
 impl AnalysisJob {
@@ -746,6 +754,8 @@ impl AnalysisJob {
             updated_at: now,
             completed_at: None,
             cancel_requested: false,
+            is_saved: false,
+            saved_at: None,
             assets: assets
                 .into_iter()
                 .map(|asset| AssetAnalysis {
@@ -811,6 +821,12 @@ pub struct AnalysisStore {
     assets_dir: PathBuf,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AnalysisLoadWarning {
+    pub path: PathBuf,
+    pub detail: String,
+}
+
 impl AnalysisStore {
     pub fn new(
         app_data_dir: impl AsRef<Path>,
@@ -836,23 +852,60 @@ impl AnalysisStore {
     pub fn save_job(&self, job: &AnalysisJob) -> Result<(), AnalysisError> {
         atomic_json(&self.jobs_dir.join(format!("{}.json", job.id)), job)
     }
+    pub fn save_job_verified(&self, job: &AnalysisJob) -> Result<AnalysisJob, AnalysisError> {
+        self.save_job(job)?;
+        let verified = self.load_job(job.id)?;
+        if verified != *job {
+            return Err(AnalysisError::typed(
+                "analysis_save_verification_failed",
+                None,
+                true,
+            ));
+        }
+        Ok(verified)
+    }
     pub fn load_job(&self, id: Uuid) -> Result<AnalysisJob, AnalysisError> {
         Ok(serde_json::from_reader(File::open(
             self.jobs_dir.join(format!("{id}.json")),
         )?)?)
     }
     pub fn list_jobs(&self) -> Result<Vec<AnalysisJob>, AnalysisError> {
+        Ok(self.list_jobs_with_warnings()?.0)
+    }
+    pub fn list_jobs_with_warnings(
+        &self,
+    ) -> Result<(Vec<AnalysisJob>, Vec<AnalysisLoadWarning>), AnalysisError> {
         let mut jobs = Vec::new();
+        let mut warnings = Vec::new();
         for entry in fs::read_dir(&self.jobs_dir)? {
-            let path = entry?.path();
+            let path = match entry {
+                Ok(entry) => entry.path(),
+                Err(error) => {
+                    warnings.push(AnalysisLoadWarning {
+                        path: self.jobs_dir.clone(),
+                        detail: error.to_string(),
+                    });
+                    continue;
+                }
+            };
             if path.extension().is_some_and(|e| e == "json") {
-                if let Ok(job) = serde_json::from_reader(File::open(path)?) {
-                    jobs.push(job);
+                match File::open(&path) {
+                    Ok(file) => match serde_json::from_reader(file) {
+                        Ok(job) => jobs.push(job),
+                        Err(error) => warnings.push(AnalysisLoadWarning {
+                            path,
+                            detail: error.to_string(),
+                        }),
+                    },
+                    Err(error) => warnings.push(AnalysisLoadWarning {
+                        path,
+                        detail: error.to_string(),
+                    }),
                 }
             }
         }
         jobs.sort_by_key(|job: &AnalysisJob| std::cmp::Reverse(job.created_at));
-        Ok(jobs)
+        Ok((jobs, warnings))
     }
     pub fn delete_job(&self, id: Uuid) -> Result<(), AnalysisError> {
         let path = self.jobs_dir.join(format!("{id}.json"));
@@ -1059,10 +1112,59 @@ mod tests {
             AnalysisConfig::default(),
             vec![],
         );
-        store.save_job(&job).unwrap();
+        let verified = store.save_job_verified(&job).unwrap();
+        assert_eq!(verified, job);
         job.attempts = 2;
-        store.save_job(&job).unwrap();
+        let verified = store.save_job_verified(&job).unwrap();
+        assert_eq!(verified, job);
         assert_eq!(store.load_job(job.id).unwrap().attempts, 2);
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn legacy_jobs_are_retained_as_saved() {
+        let job = AnalysisJob::new(
+            "f".into(),
+            "folder".into(),
+            "t".into(),
+            "timeline".into(),
+            false,
+            AnalysisConfig::default(),
+            vec![],
+        );
+        assert!(!job.is_saved);
+
+        let mut value = serde_json::to_value(&job).unwrap();
+        let object = value.as_object_mut().unwrap();
+        object.remove("isSaved");
+        object.remove("savedAt");
+        let restored: AnalysisJob = serde_json::from_value(value).unwrap();
+
+        assert!(restored.is_saved);
+        assert!(restored.saved_at.is_none());
+    }
+
+    #[test]
+    fn corrupt_jobs_are_reported_without_hiding_valid_jobs() {
+        let root = std::env::temp_dir().join(format!("analysis-engine-test-{}", Uuid::new_v4()));
+        let store = AnalysisStore::new(root.join("data"), root.join("cache")).unwrap();
+        let job = AnalysisJob::new(
+            "f".into(),
+            "folder".into(),
+            "t".into(),
+            "timeline".into(),
+            false,
+            AnalysisConfig::default(),
+            vec![],
+        );
+        store.save_job(&job).unwrap();
+        fs::write(store.jobs_dir().join("corrupt.json"), b"not-json").unwrap();
+
+        let (jobs, warnings) = store.list_jobs_with_warnings().unwrap();
+        assert_eq!(jobs.len(), 1);
+        assert_eq!(warnings.len(), 1);
+        assert!(warnings[0].path.ends_with("corrupt.json"));
+
         fs::remove_dir_all(root).unwrap();
     }
 

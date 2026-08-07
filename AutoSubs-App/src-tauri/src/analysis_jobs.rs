@@ -32,7 +32,32 @@ impl AnalysisManager {
         let cache = app.path().app_cache_dir().map_err(|e| e.to_string())?;
         let store = AnalysisStore::new(data, cache).map_err(|e| e.to_string())?;
         let mut jobs = HashMap::new();
-        for mut job in store.list_jobs().map_err(|e| e.to_string())? {
+        let (stored_jobs, warnings) = store.list_jobs_with_warnings().map_err(|e| e.to_string())?;
+        for warning in &warnings {
+            tracing::warn!(
+                path = %warning.path.display(),
+                "analysis job could not be restored: {}",
+                warning.detail
+            );
+        }
+        let mut discarded_drafts = 0;
+        let mut cleanup_failures = 0;
+        for mut job in stored_jobs {
+            if should_discard_unsaved_job(&job) {
+                match store.delete_job(job.id) {
+                    Ok(()) => {
+                        discarded_drafts += 1;
+                        continue;
+                    }
+                    Err(error) => {
+                        cleanup_failures += 1;
+                        tracing::warn!(
+                            job_id = %job.id,
+                            "terminal analysis draft could not be discarded: {error}"
+                        );
+                    }
+                }
+            }
             if matches!(
                 job.stage,
                 AnalysisStage::Preprocessing
@@ -49,6 +74,13 @@ impl AnalysisManager {
             }
             jobs.insert(job.id, job);
         }
+        tracing::info!(
+            restored_jobs = jobs.len(),
+            discarded_drafts,
+            cleanup_failures,
+            load_warnings = warnings.len(),
+            "analysis history initialized"
+        );
         Ok(Self {
             store: Arc::new(store),
             jobs: Arc::new(Mutex::new(jobs)),
@@ -86,6 +118,8 @@ pub struct AnalysisJobSummary {
     pub failed_asset_count: usize,
     pub created_at: chrono::DateTime<Utc>,
     pub updated_at: chrono::DateTime<Utc>,
+    pub is_saved: bool,
+    pub saved_at: Option<chrono::DateTime<Utc>>,
 }
 
 impl From<&AnalysisJob> for AnalysisJobSummary {
@@ -109,8 +143,21 @@ impl From<&AnalysisJob> for AnalysisJobSummary {
                 .count(),
             created_at: job.created_at,
             updated_at: job.updated_at,
+            is_saved: job.is_saved,
+            saved_at: job.saved_at,
         }
     }
+}
+
+fn is_terminal_stage(stage: AnalysisStage) -> bool {
+    matches!(
+        stage,
+        AnalysisStage::ReadyForReview | AnalysisStage::Failed | AnalysisStage::Cancelled
+    )
+}
+
+fn should_discard_unsaved_job(job: &AnalysisJob) -> bool {
+    !job.is_saved && is_terminal_stage(job.stage)
 }
 
 #[tauri::command]
@@ -184,6 +231,39 @@ pub fn get_analysis_job(
 }
 
 #[tauri::command]
+pub fn save_analysis_job(
+    state: tauri::State<'_, AnalysisManager>,
+    job_id: Uuid,
+) -> Result<AnalysisJob, String> {
+    let current = get_job(&state, job_id)?;
+    if current.stage != AnalysisStage::ReadyForReview {
+        return Err("analysis_job_not_ready_to_save".into());
+    }
+    if current.is_saved {
+        return Ok(current);
+    }
+
+    let mut snapshot = current;
+    let saved_at = Utc::now();
+    snapshot.is_saved = true;
+    snapshot.saved_at = Some(saved_at);
+    snapshot.updated_at = saved_at;
+    let verified = state
+        .store
+        .save_job_verified(&snapshot)
+        .map_err(|error| error.to_string())?;
+    if !verified.is_saved || verified.saved_at.is_none() || verified.id != job_id {
+        return Err("analysis_save_verification_failed".into());
+    }
+    state
+        .jobs
+        .lock()
+        .map_err(|_| "analysis_lock_failed")?
+        .insert(job_id, verified.clone());
+    Ok(verified)
+}
+
+#[tauri::command]
 pub async fn cancel_analysis_job(
     state: tauri::State<'_, AnalysisManager>,
     job_id: Uuid,
@@ -244,10 +324,7 @@ pub fn delete_analysis_job(
         .get(&job_id)
         .map(|j| j.stage)
         .ok_or("analysis_job_not_found")?;
-    if !matches!(
-        stage,
-        AnalysisStage::ReadyForReview | AnalysisStage::Failed | AnalysisStage::Cancelled
-    ) {
+    if !is_terminal_stage(stage) {
         return Err("analysis_job_active".into());
     }
     state.store.delete_job(job_id).map_err(|e| e.to_string())?;
@@ -1331,6 +1408,28 @@ mod tests {
                 .iter()
                 .all(|candidate| candidate.review_status == HighlightReviewStatus::Pending)
         );
+    }
+
+    #[test]
+    fn cleanup_only_discards_terminal_unsaved_jobs() {
+        let mut job = AnalysisJob::new(
+            "folder".into(),
+            "Folder".into(),
+            "timeline".into(),
+            "Timeline".into(),
+            false,
+            AnalysisConfig::default(),
+            vec![],
+        );
+        job.stage = AnalysisStage::ReadyForReview;
+        assert!(should_discard_unsaved_job(&job));
+
+        job.is_saved = true;
+        assert!(!should_discard_unsaved_job(&job));
+
+        job.is_saved = false;
+        job.stage = AnalysisStage::Queued;
+        assert!(!should_discard_unsaved_job(&job));
     }
 
     #[test]

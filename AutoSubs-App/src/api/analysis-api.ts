@@ -52,6 +52,10 @@ export function getAnalysisJob(jobId: string): Promise<AnalysisJob> {
   return invoke('get_analysis_job', { jobId })
 }
 
+export function saveAnalysisJob(jobId: string): Promise<AnalysisJob> {
+  return invoke('save_analysis_job', { jobId })
+}
+
 export function listAnalysisJobs(): Promise<AnalysisJobSummary[]> {
   return invoke('list_analysis_jobs')
 }

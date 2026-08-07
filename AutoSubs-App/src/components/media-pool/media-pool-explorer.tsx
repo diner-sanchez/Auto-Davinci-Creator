@@ -13,11 +13,13 @@ import {
   History,
   RefreshCw,
   RotateCcw,
+  Save,
   Search,
   Square,
   Trash2,
 } from "lucide-react"
 import { useTranslation } from "react-i18next"
+import { toast } from "sonner"
 
 import {
   getFolderContents,
@@ -37,6 +39,7 @@ import {
   rescoreAnalysisJob,
   reviewAllHighlightCandidates,
   reviewHighlightCandidate,
+  saveAnalysisJob,
   startAnalysisJob,
 } from "@/api/analysis-api"
 import { Badge } from "@/components/ui/badge"
@@ -77,6 +80,9 @@ import type {
 interface MediaPoolExplorerProps {
   onBack: () => void
 }
+
+const isAnalysisTerminal = (stage: AnalysisJob['stage']) =>
+  ['READY_FOR_REVIEW', 'FAILED', 'CANCELLED'].includes(stage)
 
 function parseMediaDuration(value: string, frameRate: string): number {
   const numeric = Number(value)
@@ -174,6 +180,7 @@ export function MediaPoolExplorer({ onBack }: MediaPoolExplorerProps) {
   const [analysisBusy, setAnalysisBusy] = React.useState(false)
   const [highlightConfig, setHighlightConfig] = React.useState(defaultHighlightConfig)
   const [bulkReviewStatus, setBulkReviewStatus] = React.useState<HighlightReviewStatus | null>(null)
+  const [deleteConfirmationOpen, setDeleteConfirmationOpen] = React.useState(false)
 
   const loadAnalysisHistory = React.useCallback(async (preferredJobId?: string) => {
     setHistoryLoading(true)
@@ -186,9 +193,12 @@ export function MediaPoolExplorer({ onBack }: MediaPoolExplorerProps) {
         updateSetting("selectedAnalysisJobId", "")
         return
       }
-      const active = jobs.find((job) => !['READY_FOR_REVIEW', 'FAILED', 'CANCELLED'].includes(job.stage))
+      const active = jobs.find((job) => !isAnalysisTerminal(job.stage))
       const persistedId = preferredJobId ?? useSettingsStore.getState().selectedAnalysisJobId
-      const selected = active ?? jobs.find((job) => job.id === persistedId) ?? jobs[0]
+      const selected = active
+        ?? jobs.find((job) => job.id === persistedId)
+        ?? jobs.find((job) => job.isSaved)
+        ?? jobs[0]
       const job = await getAnalysisJob(selected.id)
       setAnalysisJob(job)
       updateSetting("selectedAnalysisJobId", job.id)
@@ -310,6 +320,51 @@ export function MediaPoolExplorer({ onBack }: MediaPoolExplorerProps) {
     }
   }, [analysisJob])
 
+  const saveCurrentAnalysis = React.useCallback(async () => {
+    if (!analysisJob || analysisJob.stage !== 'READY_FOR_REVIEW' || analysisJob.isSaved) return
+    setAnalysisBusy(true)
+    setError("")
+    try {
+      const job = await saveAnalysisJob(analysisJob.id)
+      setAnalysisJob(job)
+      setAnalysisJobs((current) => current.map((summary) => summary.id === job.id
+        ? { ...summary, isSaved: true, savedAt: job.savedAt, updatedAt: job.updatedAt }
+        : summary))
+      updateSetting("selectedAnalysisJobId", job.id)
+      toast.success(t("analysis.save.success"))
+      try {
+        setAnalysisJobs(await listAnalysisJobs())
+      } catch (reason) {
+        setHistoryError(reason instanceof Error ? reason.message : String(reason))
+      }
+    } catch (reason) {
+      const detail = reason instanceof Error ? reason.message : String(reason)
+      setError(detail)
+      toast.error(t("analysis.save.error"))
+    } finally {
+      setAnalysisBusy(false)
+    }
+  }, [analysisJob, t, updateSetting])
+
+  const deleteCurrentAnalysis = React.useCallback(async () => {
+    if (!analysisJob) return
+    setDeleteConfirmationOpen(false)
+    setAnalysisBusy(true)
+    setError("")
+    try {
+      await deleteAnalysisJob(analysisJob.id)
+      updateSetting("selectedAnalysisJobId", "")
+      await loadAnalysisHistory("")
+      toast.success(t("analysis.deleteConfirmation.success"))
+    } catch (reason) {
+      const detail = reason instanceof Error ? reason.message : String(reason)
+      setError(detail)
+      toast.error(t("analysis.deleteConfirmation.error"))
+    } finally {
+      setAnalysisBusy(false)
+    }
+  }, [analysisJob, loadAnalysisHistory, t, updateSetting])
+
   const loadWorkspace = React.useCallback(async () => {
     setLoading(true)
     setError("")
@@ -415,7 +470,7 @@ export function MediaPoolExplorer({ onBack }: MediaPoolExplorerProps) {
   const highlights = React.useMemo(() => analysisJob?.assets.flatMap((asset) =>
     (asset.results.highlights ?? []).map((candidate) => ({ candidate, assetName: asset.asset.name })),
   ).sort((left, right) => right.candidate.totalScore - left.candidate.totalScore) ?? [], [analysisJob])
-  const analysisRunning = analysisJob !== null && !['READY_FOR_REVIEW', 'FAILED', 'CANCELLED'].includes(analysisJob.stage)
+  const analysisRunning = analysisJob !== null && !isAnalysisTerminal(analysisJob.stage)
 
   const updateHighlightWeight = (key: keyof typeof highlightConfig.weights, raw: string) => {
     const value = Number(raw)
@@ -494,7 +549,7 @@ export function MediaPoolExplorer({ onBack }: MediaPoolExplorerProps) {
                 <SelectContent>
                   {analysisJobs.map((job) => (
                     <SelectItem key={job.id} value={job.id}>
-                      {job.folderName} · {job.timelineName} · {new Date(job.createdAt).toLocaleString(i18n.language)} · {t(`analysis.stages.${job.stage}`)}
+                      {job.folderName} · {job.timelineName} · {new Date(job.createdAt).toLocaleString(i18n.language)} · {t(`analysis.stages.${job.stage}`)} · {t(`analysis.retention.${!isAnalysisTerminal(job.stage) ? 'active' : job.isSaved ? 'saved' : 'draft'}`)}
                     </SelectItem>
                   ))}
                 </SelectContent>
@@ -664,7 +719,12 @@ export function MediaPoolExplorer({ onBack }: MediaPoolExplorerProps) {
         <section className="m-3 mt-0 rounded-lg border bg-card p-3 text-sm">
           <div className="flex flex-wrap items-center gap-2">
             <div className="min-w-[180px] flex-1">
-              <p className="font-medium">{t("analysis.jobStatus")}: {t(`analysis.stages.${analysisJob.stage}`)}</p>
+              <div className="flex flex-wrap items-center gap-2">
+                <p className="font-medium">{t("analysis.jobStatus")}: {t(`analysis.stages.${analysisJob.stage}`)}</p>
+                <Badge variant={analysisJob.isSaved ? "default" : "secondary"}>
+                  {t(`analysis.retention.${analysisRunning ? 'active' : analysisJob.isSaved ? 'saved' : 'draft'}`)}
+                </Badge>
+              </div>
               <Progress className="mt-2 h-2" value={analysisJob.progress} />
             </div>
             {!['READY_FOR_REVIEW', 'FAILED', 'CANCELLED'].includes(analysisJob.stage) && (
@@ -678,21 +738,19 @@ export function MediaPoolExplorer({ onBack }: MediaPoolExplorerProps) {
               </Button>
             )}
             {analysisJob.stage === 'READY_FOR_REVIEW' && (
-              <Button variant="outline" size="sm" disabled={analysisBusy} onClick={() => void beginAnalysis(true)}>
-                <RotateCcw className="mr-2 size-4" />{t("analysis.forceReanalysis")}
-              </Button>
+              <>
+                {!analysisJob.isSaved && (
+                  <Button size="sm" disabled={analysisBusy} onClick={() => void saveCurrentAnalysis()}>
+                    <Save className="mr-2 size-4" />{t("analysis.save.action")}
+                  </Button>
+                )}
+                <Button variant="outline" size="sm" disabled={analysisBusy} onClick={() => void beginAnalysis(true)}>
+                  <RotateCcw className="mr-2 size-4" />{t("analysis.forceReanalysis")}
+                </Button>
+              </>
             )}
             {['READY_FOR_REVIEW', 'FAILED', 'CANCELLED'].includes(analysisJob.stage) && (
-              <Button variant="ghost" size="sm" disabled={analysisBusy} onClick={() => void (async () => {
-                setAnalysisBusy(true)
-                try {
-                  await deleteAnalysisJob(analysisJob.id)
-                  updateSetting("selectedAnalysisJobId", "")
-                  await loadAnalysisHistory("")
-                }
-                catch (reason) { setError(reason instanceof Error ? reason.message : String(reason)) }
-                finally { setAnalysisBusy(false) }
-              })()}>
+              <Button variant="ghost" size="sm" disabled={analysisBusy} onClick={() => setDeleteConfirmationOpen(true)}>
                 <Trash2 className="mr-2 size-4" />{t("analysis.delete")}
               </Button>
             )}
@@ -843,6 +901,27 @@ export function MediaPoolExplorer({ onBack }: MediaPoolExplorerProps) {
             </AlertDialogFooter>
           </AlertDialogContent>
         )}
+      </AlertDialog>
+      <AlertDialog open={deleteConfirmationOpen} onOpenChange={setDeleteConfirmationOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              {t(`analysis.deleteConfirmation.${analysisJob?.isSaved ? 'saved' : 'draft'}.title`)}
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              {t(`analysis.deleteConfirmation.${analysisJob?.isSaved ? 'saved' : 'draft'}.description`)}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>{t("common.cancel")}</AlertDialogCancel>
+            <AlertDialogAction
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              onClick={() => void deleteCurrentAnalysis()}
+            >
+              {t("analysis.deleteConfirmation.action")}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
       </AlertDialog>
     </div>
   )

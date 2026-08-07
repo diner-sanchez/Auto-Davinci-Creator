@@ -11,18 +11,23 @@ La deduplicación conserva el candidato de mayor puntuación cuando dos transcri
 - `rescore_analysis_job(jobId, config) -> AnalysisJob`
 - `review_highlight_candidate(jobId, candidateId, status) -> AnalysisJob`
 - `review_all_highlight_candidates(jobId, status) -> AnalysisJob`
+- `save_analysis_job(jobId) -> AnalysisJob`
 
 Los seis comandos de trabajos de Fase 4 permanecen sin cambios. Todos los avances siguen usando el único evento `analysis-job-event`. La revisión masiva actualiza todos los candidatos del trabajo y persiste los artefactos de cada activo igual que la revisión individual.
 
 ## Continuidad de la revisión
 
-El explorador muestra los trabajos persistidos ordenados por fecha, restaura el último trabajo seleccionado y prioriza cualquier trabajo todavía activo. Mientras un análisis está en curso no permite cambiar de entrada del historial. El workspace abierto y el trabajo seleccionado se guardan en las preferencias locales para que una reapertura vuelva al mismo contexto de revisión.
+El explorador muestra los trabajos ordenados por fecha y distingue estados `En proceso`, `Borrador` y `Guardado`. Restaura con prioridad el trabajo activo, la última selección válida o el análisis guardado más reciente. Mientras un análisis está en curso no permite cambiar de entrada del historial. El workspace abierto y el trabajo seleccionado se guardan en las preferencias locales.
+
+Cada trabajo se escribe primero como borrador para poder reanudar interrupciones. Al quedar listo, `Guardar análisis` realiza una escritura atómica, vuelve a leer el JSON y solo confirma éxito si coincide con el estado esperado. Los borradores terminales no guardados se eliminan al siguiente inicio; los trabajos activos se conservan y reanudan. Los JSON creados antes de esta distinción se migran como guardados para evitar pérdida de datos.
 
 Las acciones `Aprobar todo`, `Rechazar todo` y `Restablecer todo` piden confirmación únicamente cuando sobrescribirían decisiones manuales incompatibles.
 
+Eliminar un análisis, guardado o borrador, siempre requiere confirmación. La eliminación retira el trabajo del historial, pero conserva los artefactos de caché reutilizables por futuros análisis.
+
 ## Persistencia
 
-Los candidatos forman parte del JSON versionado del trabajo y se copian a `analysis/v1/assets/<fingerprint>/highlights.json` con la escritura atómica de `AnalysisStore`. Aprobar o rechazar actualiza ambos lugares. Recalcular solo lee los artefactos ya terminados y no ejecuta FFmpeg ni transcripción.
+Los trabajos se almacenan en AppData bajo `analysis/v1/jobs`; una reinstalación normal los conserva. El desinstalador solo los elimina cuando el usuario marca explícitamente la opción de borrar datos de la aplicación. Los candidatos forman parte del JSON versionado del trabajo y se copian a `analysis/v1/assets/<fingerprint>/highlights.json` con la escritura atómica de `AnalysisStore`. Aprobar o rechazar actualiza ambos lugares. Recalcular solo lee los artefactos ya terminados y no ejecuta FFmpeg ni transcripción.
 
 ## Límite de integración Resolve
 

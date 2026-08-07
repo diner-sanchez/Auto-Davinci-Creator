@@ -460,6 +460,7 @@ fn main() {
             analysis_jobs::start_analysis_job,
             analysis_jobs::list_analysis_jobs,
             analysis_jobs::get_analysis_job,
+            analysis_jobs::save_analysis_job,
             analysis_jobs::cancel_analysis_job,
             analysis_jobs::retry_analysis_job,
             analysis_jobs::delete_analysis_job,
