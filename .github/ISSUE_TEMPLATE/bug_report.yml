@@ -49,9 +49,7 @@ body:
     attributes:
       label: Operating system
       options:
-        - macOS
         - Windows
-        - Linux
     validations:
       required: true
 
@@ -67,6 +65,6 @@ body:
     id: resolve-version
     attributes:
       label: DaVinci Resolve version
-      description: Leave blank if running in standalone mode. e.g. 19.1.2
+      description: DaVinci Resolve version, e.g. 21.0.4
     validations:
       required: false

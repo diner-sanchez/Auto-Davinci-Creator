@@ -25,15 +25,6 @@
       "title": "Langue de l’application",
       "description": "Met à jour menus et boutons"
     },
-    "cli": {
-      "title": "Outil en ligne de commande",
-      "description": "Installe la commande {{cmd}} pour pouvoir transcrire des fichiers depuis n'importe quel terminal.",
-      "install": "Installer",
-      "remove": "Supprimer",
-      "available": "Disponible",
-      "notFound": "Introuvable",
-      "errorTitle": "Outil en ligne de commande"
-    },
     "restartOnboarding": "Redémarrer l'intégration",
     "openLogsFolder": "Ouvrir le dossier des logs",
     "reset": {
@@ -523,26 +514,6 @@
         "cantConnect": "Impossible de se connecter à la timeline",
         "openResolve": "Ouvrez DaVinci Resolve et allez dans Espace de travail → Scripts → AutoSubs"
       }
-    },
-    "premiere": {
-      "productName": "Premiere Pro",
-      "description": "Intégration de l'extension Adobe",
-      "tooltip": {
-        "connected": "Connecté",
-        "canGetAudio": "Vous pouvez récupérer l'audio de la timeline et y envoier des sous-titres.",
-        "disconnected": "Extension déconnectée",
-        "openPremiere": "Ouvrez Premiere Pro pour vous connecter automatiquement."
-      }
-    },
-    "aftereffects": {
-      "productName": "After Effects",
-      "description": "Intégration de l'extension Adobe",
-      "tooltip": {
-        "connected": "Connecté",
-        "canGetAudio": "Vous pouvez récupérer l'audio de la composition et y ajouter des sous-titres.",
-        "disconnected": "Extension déconnectée",
-        "openAfterEffects": "Ouvrez After Effects pour vous connecter automatiquement."
-      }
     }
   },
   "theme": {
@@ -657,7 +628,7 @@
     "chooseTrack": "Choisir une piste de sortie",
     "reviewAndSend": "Vérifier et envoyer",
     "errors": {
-      "notConnected": "Aucun éditeur connecté. Connectez DaVinci Resolve, Adobe Premiere Pro ou After Effects pour personnaliser les modèles.",
+      "notConnected": "DaVinci Resolve n'est pas connecté. Ouvrez Resolve pour modifier les modèles.",
       "timedOut": "Délai de connexion dépassé. Vérifiez que votre logiciel de montage est ouvert et réessayez."
     },
     "sentAgain": "Envoyé · Renvoyer",

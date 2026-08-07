@@ -1,12 +1,10 @@
 import * as React from "react";
 import { PlayCircle, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { ModelPicker } from "@/components/settings/model-picker";
 import { useSettingsStore } from "@/stores/settings-store";
-import { cn } from "@/lib/utils";
 import type {
   Model,
   TimelineInfo,
@@ -18,14 +16,12 @@ import { ProcessingStepsList } from "./processing-steps-list";
 import { RunSummaryCard } from "./run-summary";
 import { CompactSettingsRow, SectionHeader } from "./section-row";
 import {
-  FileDropArea,
-  SourceModeTabs,
   TimelineTrackSelector,
   formatLocalizedTrackNumber,
 } from "./source-section";
 import { LanguageButton } from "./language-button";
 import { OptionsRow } from "./options-row";
-import { isSupportedMediaFile, type ProcessingStep } from "./utils";
+import { type ProcessingStep } from "./utils";
 
 export interface TranscriptionPanelViewProps {
   modelsState: Model[];
@@ -37,22 +33,17 @@ export interface TranscriptionPanelViewProps {
   openModelSelector: boolean;
   onOpenModelSelectorChange: (open: boolean) => void;
   isSmallScreen: boolean;
-  audioInputMode: "file" | "timeline";
-  onAudioInputModeChange: (mode: "file" | "timeline") => void;
   processingSteps: ProcessingStep[];
   progressContainerRef: React.RefObject<HTMLDivElement>;
   onExportToFile: () => void;
   onViewSubtitles?: () => void;
   isSubtitleViewerOpen?: boolean;
   timelineInfo: TimelineInfo;
-  selectedFile?: string | null;
-  onSelectedFileChange?: (file: string | null) => void;
   onStart?: () => void;
   onCancel?: () => void;
   onStartNewTranscription: () => void | Promise<void>;
   onRefreshAudioTracks?: () => Promise<void>;
   isProcessing?: boolean;
-  selectedIntegration: "davinci" | "premiere" | "aftereffects";
 }
 
 export function TranscriptionPanelView({
@@ -65,74 +56,28 @@ export function TranscriptionPanelView({
   openModelSelector,
   onOpenModelSelectorChange,
   isSmallScreen,
-  audioInputMode,
-  onAudioInputModeChange,
   processingSteps,
   progressContainerRef,
   onExportToFile,
   onViewSubtitles,
   isSubtitleViewerOpen = false,
   timelineInfo,
-  selectedFile: selectedFileProp,
-  onSelectedFileChange,
   onStart,
   onCancel,
   onStartNewTranscription,
   onRefreshAudioTracks,
   isProcessing,
-  selectedIntegration,
 }: TranscriptionPanelViewProps) {
   const { t, i18n } = useTranslation();
-  const selectedInputTracksByApp = useSettingsStore((s) => s.selectedInputTracksByApp);
+  const selectedTracks = useSettingsStore((s) => s.selectedInputTracks);
   const updateSetting = useSettingsStore((s) => s.updateSetting);
 
-  const [localSelectedFile, setLocalSelectedFile] = React.useState<
-    string | null
-  >(null);
   const [isRefreshingTracks, setIsRefreshingTracks] = React.useState(false);
-
-  // Distinguish "prop not provided" (undefined → fall back to local state)
-  // from "prop explicitly cleared" (null → respect the parent's reset).
-  // Using `??` would treat null as "not set" and resurrect a stale
-  // `localSelectedFile` after the parent clears the file, leaving the
-  // Generate button looking enabled while `handleStartTranscription`
-  // silently no-ops on a null `fileInput`.
-  const selectedFile =
-    selectedFileProp !== undefined ? selectedFileProp : localSelectedFile;
-
-  const setSelectedFile = React.useCallback(
-    (file: string | null) => {
-      setLocalSelectedFile(file);
-      onSelectedFileChange?.(file);
-    },
-    [onSelectedFileChange],
-  );
 
   const inputTracks: Track[] = React.useMemo(() => {
     if (!timelineInfo?.inputTracks) return [];
     return timelineInfo.inputTracks;
   }, [timelineInfo]);
-
-  React.useEffect(() => {
-    let unlisten: (() => void) | undefined;
-    (async () => {
-      const webview = await getCurrentWebview();
-      unlisten = await webview.onDragDropEvent((event: any) => {
-        if (event.payload.type === "drop") {
-          const files = event.payload.paths as string[] | undefined;
-          if (files && files.length > 0) {
-            const supportedFile = files.find(isSupportedMediaFile);
-            if (supportedFile) {
-              setSelectedFile(supportedFile);
-            }
-          }
-        }
-      });
-    })();
-    return () => {
-      if (unlisten) unlisten();
-    };
-  }, [setSelectedFile]);
 
   const handleRefreshAudioTracks = React.useCallback(async () => {
     if (!onRefreshAudioTracks || isRefreshingTracks) return;
@@ -147,8 +92,7 @@ export function TranscriptionPanelView({
 
   // Clean up selected tracks that no longer exist (runs on both manual and auto refresh)
   React.useEffect(() => {
-    const currentSelectedTracks =
-      selectedInputTracksByApp[selectedIntegration] || [];
+    const currentSelectedTracks = selectedTracks;
     const validTrackIds = inputTracks.map((track) => track.value);
 
     // Don't wipe persisted selections while the track list is still loading
@@ -160,16 +104,10 @@ export function TranscriptionPanelView({
     );
 
     if (cleanedSelectedTracks.length !== currentSelectedTracks.length) {
-      const nextMap = {
-        ...selectedInputTracksByApp,
-        [selectedIntegration]: cleanedSelectedTracks,
-      };
-      updateSetting("selectedInputTracksByApp", nextMap);
+      updateSetting("selectedInputTracks", cleanedSelectedTracks);
     }
-  }, [inputTracks, selectedInputTracksByApp, selectedIntegration, updateSetting]);
+  }, [inputTracks, selectedTracks, updateSetting]);
 
-  const selectedTracks =
-    selectedInputTracksByApp[selectedIntegration] || [];
   const selectedTrackCount = selectedTracks.length;
   const hasProcessingSteps = processingSteps.some(
     (step) => step.isActive || step.isCompleted,
@@ -179,10 +117,7 @@ export function TranscriptionPanelView({
     !isProcessing && processingSteps.some((step) => step.isCompleted);
 
   const startDisabled =
-    isProcessing ||
-    (audioInputMode === "file" && !selectedFile) ||
-    (audioInputMode === "timeline" &&
-      (selectedTrackCount === 0 || inputTracks.length === 0));
+    isProcessing || selectedTrackCount === 0 || inputTracks.length === 0;
 
   const formatSectionNumber = React.useCallback(
     (value: number) => formatLocalizedTrackNumber(value, i18n.language),
@@ -190,7 +125,6 @@ export function TranscriptionPanelView({
   );
 
   const startButtonLabel =
-    audioInputMode === "timeline" &&
     selectedTrackCount > 0 &&
     inputTracks.length > 0
       ? `${t("common.generateSubtitles")} (${selectedTrackCount})`
@@ -219,7 +153,6 @@ export function TranscriptionPanelView({
               onViewSubtitles={onViewSubtitles}
               isSubtitleViewerOpen={isSubtitleViewerOpen}
               timelineInfo={timelineInfo}
-              selectedIntegration={selectedIntegration}
             />
             <Button
               type="button"
@@ -250,31 +183,12 @@ export function TranscriptionPanelView({
                       number={formatSectionNumber(1)}
                       label={t("actionBar.source", "Source")}
                     />
-                    <div className="mb-2.5 w-full">
-                      <SourceModeTabs
-                        audioInputMode={audioInputMode}
-                        onAudioInputModeChange={onAudioInputModeChange}
-                        onSwitchToTimeline={handleRefreshAudioTracks}
-                      />
-                    </div>
                     <div className="grid min-h-0 flex-1 grid-rows-1">
                       <TimelineTrackSelector
                         inputTracks={inputTracks}
-                        selectedIntegration={selectedIntegration}
                         onRefreshTracks={handleRefreshAudioTracks}
                         isRefreshingTracks={isRefreshingTracks}
-                        className={cn(
-                          "row-start-1 col-start-1 transition-opacity duration-0",
-                          audioInputMode !== "timeline" && "opacity-0 pointer-events-none"
-                        )}
-                      />
-                      <FileDropArea
-                        selectedFile={selectedFile}
-                        onSelectedFileChange={setSelectedFile}
-                        className={cn(
-                          "row-start-1 col-start-1 transition-opacity duration-0",
-                          audioInputMode !== "file" && "opacity-0 pointer-events-none"
-                        )}
+                        className="row-start-1 col-start-1"
                       />
                     </div>
                   </div>

@@ -1,6 +1,6 @@
 # ADR-0001: orientar el producto futuro a Resolve en Windows x64
 
-- Estado: aceptado como dirección; implementación diferida
+- Estado: implementado en Fase 2
 - Fecha: 2026-08-06
 
 ## Contexto
@@ -9,7 +9,7 @@ La especificación del fork busca una aplicación local Windows x64 para DaVinci
 
 ## Decisión
 
-El próximo cambio funcional podrá producir un artefacto Windows x64 Resolve-only, pero esta fase no elimina superficies. La retirada seguirá una matriz de imports, comandos, eventos, recursos, configuraciones Tauri, instalador y scripts. `main` permanece intacta; los cambios pasan por `develop` y ramas de trabajo.
+El producto produce un artefacto Windows x64 Resolve-only. La retirada sigue una matriz de imports, comandos, eventos, recursos, configuraciones Tauri, instalador y scripts.
 
 El build objetivo deberá:
 
@@ -21,4 +21,4 @@ El build objetivo deberá:
 
 ## Consecuencias
 
-Se reduce alcance futuro sin confundir “no usado por Resolve” con “no compartido”. Temporalmente se mantiene deuda multiplataforma y multiintegración. La decisión de eliminar CLI/standalone/Adobe exige un incremento separado y pruebas de equivalencia del motor.
+Se retiraron CLI, entrada standalone, Adobe CEP y empaquetado macOS/Linux. El motor local, documentos de transcript y bridge Resolve se conservaron. Las referencias históricas permanecen únicamente en los informes de Fase 0/1 y en la especificación que documenta la transición.

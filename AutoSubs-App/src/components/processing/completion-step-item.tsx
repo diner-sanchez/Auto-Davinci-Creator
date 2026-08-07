@@ -19,14 +19,12 @@ export interface CompletionStepProps {
     onViewSubtitles?: () => void;
     isSubtitleViewerOpen?: boolean;
     timelineInfo: TimelineInfo;
-    selectedIntegration?: "davinci" | "premiere" | "aftereffects";
 }
 
 export function CompletionStepItem({
     onViewSubtitles,
     isSubtitleViewerOpen = false,
     timelineInfo,
-    selectedIntegration
 }: CompletionStepProps) {
     const { t } = useTranslation()
     const isMobile = useIsMobile()
@@ -37,8 +35,7 @@ export function CompletionStepItem({
         exportSubtitlesAs,
     } = useSubtitleDocument()
 
-    const isResolveConnected = Boolean(timelineInfo?.timelineId) && selectedIntegration === "davinci"
-    const isAdobeConnected = Boolean(timelineInfo?.timelineId) && (selectedIntegration === "premiere" || selectedIntegration === "aftereffects")
+    const isResolveConnected = Boolean(timelineInfo?.timelineId)
     const hasSubtitles = subtitles.length > 0
 
     // Sending happens in the viewer's output sheet, where the settings are
@@ -97,7 +94,7 @@ export function CompletionStepItem({
                                     }
                                 />
                             )}
-                            {(isResolveConnected || isAdobeConnected) && (
+                            {isResolveConnected && (
                                 <Button
                                     variant="outline"
                                     size="sm"

@@ -29,7 +29,6 @@ function useRunSummary(
   selectedModelIndex: number,
 ): string {
   const { t } = useTranslation();
-  const audioInputMode = useSettingsStore((s) => s.audioInputMode);
   const language = useSettingsStore((s) => s.language);
   const targetLanguage = useSettingsStore((s) => s.targetLanguage);
   const translate = useSettingsStore((s) => s.translate);
@@ -42,10 +41,7 @@ function useRunSummary(
   const enableForcedAlignment = useSettingsStore((s) => s.enableForcedAlignment);
   const removePunctuation = useSettingsStore((s) => s.removePunctuation);
 
-  const sourceModeLabel =
-    audioInputMode === "timeline"
-      ? t("actionBar.mode.timeline")
-      : t("actionBar.mode.fileInput");
+  const sourceModeLabel = t("actionBar.mode.timeline");
 
   const selectedModelLabel = t(modelsState[selectedModelIndex].label);
 

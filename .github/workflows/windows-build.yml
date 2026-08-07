@@ -5,12 +5,10 @@ on:
   push:
     paths:
       - "AutoSubs-App/**"
-      - "Adobe-Extension/**"
       - ".github/workflows/windows-build.yml"
   pull_request:
     paths:
       - "AutoSubs-App/**"
-      - "Adobe-Extension/**"
       - ".github/workflows/windows-build.yml"
 
 permissions:
@@ -38,9 +36,7 @@ jobs:
         with:
           node-version: 22
           cache: npm
-          cache-dependency-path: |
-            AutoSubs-App/package-lock.json
-            Adobe-Extension/package-lock.json
+          cache-dependency-path: AutoSubs-App/package-lock.json
 
       - name: Set up stable Rust MSVC
         uses: dtolnay/rust-toolchain@stable

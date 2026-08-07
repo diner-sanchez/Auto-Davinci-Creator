@@ -1,8 +1,6 @@
-import * as React from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { PanelRight, RotateCcw } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { platform } from "@tauri-apps/plugin-os";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import {
@@ -100,16 +98,7 @@ export function TranscriptionHeader({
   isSubtitleViewerOpen = false,
 }: TranscriptionHeaderProps) {
   const { t } = useTranslation();
-  const [isMacOs, setIsMacOs] = React.useState(true);
   const { phase, percentage, version } = useUpdateStatus();
-
-  React.useEffect(() => {
-    try {
-      setIsMacOs(platform() === "macos");
-    } catch {
-      setIsMacOs(true);
-    }
-  }, []);
 
   const shouldShowUpdateStatus =
     phase === "downloading" ||
@@ -121,12 +110,10 @@ export function TranscriptionHeader({
   return (
     <>
       <div
-        className={`flex h-12 shrink-0 items-center justify-between gap-3 border-b mb-2 pr-2 ${isMacOs ? "pl-20" : "pl-4"}`}
-        data-tauri-drag-region={isMacOs ? true : undefined}
+        className="flex h-12 shrink-0 items-center justify-between gap-3 border-b mb-2 pr-2 pl-4"
       >
         <div
           className="min-w-0"
-          data-tauri-drag-region={isMacOs ? "false" : undefined}
         >
           {shouldShowUpdateStatus ? (
             <UpdateStatusIndicator
@@ -140,7 +127,6 @@ export function TranscriptionHeader({
         </div>
         <div
           className="flex shrink-0 items-center"
-          data-tauri-drag-region={isMacOs ? "false" : undefined}
         >
           <SettingsDropdown />
           {onViewSubtitles && !isSubtitleViewerOpen && (

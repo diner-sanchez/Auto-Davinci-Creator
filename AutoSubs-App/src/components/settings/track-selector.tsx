@@ -5,29 +5,17 @@ import { ScrollArea } from "@/components/ui/scroll-area"
 import { Track } from "@/types"
 import { useSettingsStore } from "@/stores/settings-store"
 import { useTranslation } from "react-i18next"
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
-import { useIntegration } from "@/contexts/IntegrationContext"
 
 interface TrackSelectorProps {
     inputTracks: Track[]
-    isPremiereActive?: boolean
 }
 
-export function TrackSelector({ inputTracks, isPremiereActive }: TrackSelectorProps) {
+export function TrackSelector({ inputTracks }: TrackSelectorProps) {
     const { t } = useTranslation()
-    const selectedInputTracksByApp = useSettingsStore((s) => s.selectedInputTracksByApp)
-    const exportRange = useSettingsStore((s) => s.exportRange)
+    const selectedTracks = useSettingsStore((s) => s.selectedInputTracks)
     const updateSetting = useSettingsStore((s) => s.updateSetting)
-    const { selectedIntegration } = useIntegration()
-
-    // Get selected tracks for the active application
-    const selectedTracks = selectedInputTracksByApp[selectedIntegration] || []
-
     const updateTracks = (newTracks: string[]) => {
-        updateSetting("selectedInputTracksByApp", {
-            ...selectedInputTracksByApp,
-            [selectedIntegration]: newTracks
-        });
+        updateSetting("selectedInputTracks", newTracks);
     };
 
     return (
@@ -65,25 +53,6 @@ export function TrackSelector({ inputTracks, isPremiereActive }: TrackSelectorPr
                     <p className="text-sm text-center text-muted-foreground">
                         {t("actionBar.tracks.noneFound")}
                     </p>
-                </div>
-            )}
-
-            {isPremiereActive && (
-                <div className="px-4 py-2 border-b bg-muted/10">
-                    <Tabs 
-                        value={exportRange || "entire"}
-                        onValueChange={(val) => updateSetting("exportRange", val as "entire" | "inout")}
-                        className="w-full"
-                    >
-                        <TabsList className="grid grid-cols-2 w-full h-8 p-1">
-                            <TabsTrigger value="entire" className="text-xs">
-                                {t("actionBar.tracks.exportRange.entire")}
-                            </TabsTrigger>
-                            <TabsTrigger value="inout" className="text-xs">
-                                {t("actionBar.tracks.exportRange.inout")}
-                            </TabsTrigger>
-                        </TabsList>
-                    </Tabs>
                 </div>
             )}
 

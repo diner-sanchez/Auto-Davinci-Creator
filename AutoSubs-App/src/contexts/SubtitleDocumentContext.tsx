@@ -1,8 +1,6 @@
 import React, { createContext, useContext, useState, useCallback, useRef } from 'react';
 import { Subtitle, Speaker, Settings } from '@/types';
 import { useResolve } from '@/contexts/ResolveContext';
-import { useAdobe } from '@/contexts/AdobeContext';
-import { useIntegration, type Integration } from '@/contexts/IntegrationContext';
 import { getActiveCensorWords } from '@/censor/merge';
 import { open, save } from '@tauri-apps/plugin-dialog';
 import { readTextFile, writeTextFile } from '@tauri-apps/plugin-fs';
@@ -10,7 +8,6 @@ import { downloadDir, basename } from '@tauri-apps/api/path';
 import {
   generateSubtitleDocumentFilename,
   generateTranscriptTxt,
-  resolveSubtitleDocumentFilename,
   readSubtitleDocument,
   saveSubtitleDocument,
   updateSubtitleDocument,
@@ -21,23 +18,6 @@ import { reformatSubtitles as rustReformatSubtitles } from '@/api/formatting-api
 import { generateSrt, parseSrt } from '@/utils/srt-utils';
 import { loadFontForLanguage } from '@/lib/font-loader';
 
-function getTranscriptSourceType(
-  audioInputMode: "file" | "timeline",
-  integration: Integration | undefined
-): TranscriptSourceType {
-  if (audioInputMode === "file") return "standalone";
-  switch (integration) {
-    case "premiere":
-      return "premiere";
-    case "aftereffects":
-      return "aftereffects";
-    case "davinci":
-      return "resolve";
-    default:
-      return "unknown";
-  }
-}
-
 interface SubtitleDocumentContextType {
   subtitles: Subtitle[];
   speakers: Speaker[];
@@ -45,7 +25,7 @@ interface SubtitleDocumentContextType {
   currentSubtitleDocumentFilename: string | null;
   /**
    * Human-meaningful name of what was transcribed — the source audio filename
-   * in standalone mode, the timeline name otherwise. Null when unknown, in
+   * Human-readable timeline name. Null when unknown, in
    * which case callers should fall back to the document filename.
    */
   currentSubtitleDocumentSourceName: string | null;
@@ -59,7 +39,6 @@ interface SubtitleDocumentContextType {
   reformatSubtitles: (settings: Settings, fileInput: string | null, timelineId: string) => Promise<void>;
   exportSubtitlesAs: (format: 'srt' | 'txt', subtitles?: Subtitle[], speakers?: Speaker[]) => Promise<void>;
   importSubtitles: (settings: Settings, fileInput: string | null, timelineId: string) => Promise<void>;
-  loadSubtitles: (audioInputMode: "file" | "timeline", fileInput: string | null, timelineId: string) => Promise<void>;
 }
 
 const SubtitleDocumentContext = createContext<SubtitleDocumentContextType | null>(null);
@@ -67,7 +46,7 @@ const SubtitleDocumentContext = createContext<SubtitleDocumentContextType | null
 export function SubtitleDocumentProvider({ children }: { children: React.ReactNode }) {
   const [subtitles, setSubtitles] = useState<Subtitle[]>([]);
   const [speakers, setSpeakers] = useState<Speaker[]>([]);
-  const [markIn, setMarkIn] = useState(0);
+  const [markIn] = useState(0);
   const [currentSubtitleDocumentFilename, setCurrentSubtitleDocumentFilename] = useState<string | null>(null);
   const [currentSubtitleDocumentSourceName, setCurrentSubtitleDocumentSourceName] = useState<string | null>(null);
 
@@ -81,47 +60,7 @@ export function SubtitleDocumentProvider({ children }: { children: React.ReactNo
   // cycles from accumulating in the V8 heap when the user types quickly.
   const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pendingSaveRef = useRef<{ subtitles: Subtitle[]; filename: string } | null>(null);
-  const { timelineInfo: resolveTimeline } = useResolve();
-  const { timelineInfo: adobeTimeline } = useAdobe();
-  const { selectedIntegration } = useIntegration();
-  const isAdobeActive = selectedIntegration === "premiere" || selectedIntegration === "aftereffects";
-  const timelineInfo = isAdobeActive ? adobeTimeline : resolveTimeline;
-
-  // Load subtitles when timelineId or fileInput changes
-  const loadSubtitles = useCallback(async (audioInputMode: "file" | "timeline", fileInput: string | null, timelineId: string) => {
-    const filename = await resolveSubtitleDocumentFilename(audioInputMode === "file", fileInput, timelineId);
-    if (filename && filename.length > 0) {
-      console.log("Loading subtitles:", filename);
-      const transcript = await readSubtitleDocument(filename);
-      if (transcript) {
-        console.log("Transcript loaded:", transcript);
-        setCurrentSubtitleDocumentFilename(filename);
-        setCurrentSubtitleDocumentSourceName(
-          sourceNameFrom(transcript.metadata) ??
-            sourceNameFrom({
-              sourceFileName: transcript.sourceFileName,
-              timelineName: transcript.timelineName,
-            }),
-        );
-        setMarkIn(transcript.mark_in);
-        setSubtitles(transcript.segments || []);
-        setSpeakers(transcript.speakers || []);
-        loadFontForLanguage(transcript.language);
-      } else {
-        console.warn("No transcript found for:", filename);
-        setCurrentSubtitleDocumentFilename(null);
-        setCurrentSubtitleDocumentSourceName(null);
-        setSubtitles([]);
-        setSpeakers([]);
-      }
-    } else {
-      console.log("No matching transcript found");
-      setCurrentSubtitleDocumentFilename(null);
-      setCurrentSubtitleDocumentSourceName(null);
-      setSubtitles([]);
-      setSpeakers([]);
-    }
-  }, []);
+  const { timelineInfo } = useResolve();
 
   async function updateSpeakers(newSpeakers: Speaker[]) {
     console.log("Updating speakers:", newSpeakers);
@@ -194,23 +133,21 @@ export function SubtitleDocumentProvider({ children }: { children: React.ReactNo
    */
   const processTranscriptionResults = async (
     transcript: any, 
-    settings: Settings, 
+    _settings: Settings,
     fileInput: string | null, 
     timelineId: string
   ): Promise<string> => {
     // Generate filename for new transcript based on mode and input
     const filename = generateSubtitleDocumentFilename(
-      settings.audioInputMode === "file",
+      false,
       fileInput,
       timelineId,
-      settings.audioInputMode === "file" ? undefined : timelineInfo?.name
+      timelineInfo?.name
     )
 
     setCurrentSubtitleDocumentFilename(filename);
     setCurrentSubtitleDocumentSourceName(
-      settings.audioInputMode === "file"
-        ? fileInput?.split(/[/\\]/).pop() || null
-        : timelineInfo?.name || null,
+      timelineInfo?.name || null,
     );
 
     // Save transcript to JSON file.
@@ -218,16 +155,10 @@ export function SubtitleDocumentProvider({ children }: { children: React.ReactNo
     // Rust backend during transcription, so no post-processing is needed here.
     const { segments, speakers } = await saveSubtitleDocument(transcript, filename, {
       metadata: {
-        sourceType: getTranscriptSourceType(settings.audioInputMode, selectedIntegration),
-        displayName: settings.audioInputMode === "file"
-          ? (fileInput?.split(/[/\\]/).pop()?.replace(/\.[^/.\\]+$/, '') || 'transcript')
-          : timelineInfo?.name || 'transcript',
-        timelineId: settings.audioInputMode === "file" ? undefined : timelineId,
-        timelineName: settings.audioInputMode === "file" ? undefined : timelineInfo?.name,
-        sourceFilePath: settings.audioInputMode === "file" ? fileInput || undefined : undefined,
-        sourceFileName: settings.audioInputMode === "file" && fileInput
-          ? fileInput.split(/[/\\]/).pop() || undefined
-          : undefined,
+        sourceType: "resolve" as TranscriptSourceType,
+        displayName: timelineInfo?.name || 'transcript',
+        timelineId,
+        timelineName: timelineInfo?.name,
       }
     })
     console.log("Transcript saved to:", filename)
@@ -247,7 +178,7 @@ export function SubtitleDocumentProvider({ children }: { children: React.ReactNo
   const reformatSubtitles = async (settings: Settings, fileInput: string | null, timelineId: string) => {
     await flushPendingSubtitleSave();
     const filename = currentSubtitleDocumentFilename
-      ?? generateSubtitleDocumentFilename(settings.audioInputMode === "file", fileInput, timelineId);
+      ?? generateSubtitleDocumentFilename(false, fileInput, timelineId);
     const transcript = await readSubtitleDocument(filename);
     if (!transcript) {
       console.error("Failed to read transcript");
@@ -364,7 +295,7 @@ export function SubtitleDocumentProvider({ children }: { children: React.ReactNo
     }
   }
 
-  async function importSubtitles(settings: Settings, fileInput: string | null, timelineId: string) {
+  async function importSubtitles(_settings: Settings, fileInput: string | null, timelineId: string) {
     try {
       const transcriptPath = await open({
         multiple: false,
@@ -388,10 +319,10 @@ export function SubtitleDocumentProvider({ children }: { children: React.ReactNo
 
       // Save transcript to file in Transcripts directory
       let filename = generateSubtitleDocumentFilename(
-        settings.audioInputMode === "file",
+        false,
         fileInput,
         timelineId,
-        settings.audioInputMode === "file" ? undefined : timelineInfo?.name,
+        timelineInfo?.name,
       );
       console.log("Saving transcript to:", filename);
       // No speakers for imported subtitles.
@@ -399,23 +330,15 @@ export function SubtitleDocumentProvider({ children }: { children: React.ReactNo
       // Users can apply formatting via the reformat flow after import.
       let { segments } = await saveSubtitleDocument(transcript, filename, {
         metadata: {
-          sourceType: getTranscriptSourceType(settings.audioInputMode, selectedIntegration),
-          displayName: settings.audioInputMode === "file"
-            ? (fileInput?.split(/[/\\]/).pop()?.replace(/\.[^/.\\]+$/, '') || 'transcript')
-            : timelineInfo?.name || 'transcript',
-          timelineId: settings.audioInputMode === "file" ? undefined : timelineId,
-          timelineName: settings.audioInputMode === "file" ? undefined : timelineInfo?.name,
-          sourceFilePath: settings.audioInputMode === "file" ? fileInput || undefined : undefined,
-          sourceFileName: settings.audioInputMode === "file" && fileInput
-            ? fileInput.split(/[/\\]/).pop() || undefined
-            : undefined,
+          sourceType: "resolve" as TranscriptSourceType,
+          displayName: timelineInfo?.name || 'transcript',
+          timelineId,
+          timelineName: timelineInfo?.name,
         }
       });
       setCurrentSubtitleDocumentFilename(filename)
       setCurrentSubtitleDocumentSourceName(
-        settings.audioInputMode === "file"
-          ? fileInput?.split(/[/\\]/).pop() || null
-          : timelineInfo?.name || null,
+        timelineInfo?.name || null,
       )
       setSubtitles(segments)
     } catch (error) {
@@ -442,7 +365,6 @@ export function SubtitleDocumentProvider({ children }: { children: React.ReactNo
       reformatSubtitles,
       exportSubtitlesAs,
       importSubtitles,
-      loadSubtitles,
     }}>
       {children}
     </SubtitleDocumentContext.Provider>

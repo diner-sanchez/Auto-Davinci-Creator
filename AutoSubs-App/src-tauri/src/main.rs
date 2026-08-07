@@ -1,38 +1,34 @@
 // Prevents additional console window on Windows in release, DO NOT REMOVE!!
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-use reqwest::Client;
 use serde_json::json;
-use std::time::Duration;
-use tauri::{Manager, RunEvent};
-use tauri::Emitter; // for app.emit
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering as AtomicOrdering};
 use std::sync::Arc;
-use tokio::sync::Notify;
-use tauri_plugin_updater::UpdaterExt;
+use std::time::Duration;
+use tauri::Emitter; // for app.emit
+use tauri::{Manager, RunEvent};
 use tauri_plugin_dialog::{DialogExt, MessageDialogButtons};
+use tauri_plugin_updater::UpdaterExt;
+use tokio::sync::Notify;
 
 // Import plugins
+use tauri_plugin_clipboard_manager::init as clipboard_plugin;
 use tauri_plugin_fs::init as fs_plugin;
 use tauri_plugin_http::init as http_plugin;
+use tauri_plugin_opener::init as opener_plugin;
 use tauri_plugin_process::init as process_plugin;
 use tauri_plugin_shell::init as shell_plugin;
 use tauri_plugin_shell::ShellExt; // for app.shell()
-use tauri_plugin_store::Builder as StoreBuilder;
-use tauri_plugin_clipboard_manager::init as clipboard_plugin;
-use tauri_plugin_opener::init as opener_plugin;
 use tauri_plugin_single_instance::init as single_instance_plugin;
+use tauri_plugin_store::Builder as StoreBuilder;
 use tokio::process::Command as TokioCommand;
 
 mod audio_preprocess;
-mod models;
-mod transcription_api;
-mod transcript_types;
 mod logging;
+mod models;
 mod resolve_bridge;
-mod adobe_bridge;
-mod cli;
-#[cfg(target_os = "macos")]
+mod transcript_types;
+mod transcription_api;
 
 // Include integration-like tests that need crate visibility
 #[cfg(test)]
@@ -63,7 +59,9 @@ fn setup_proxy_env() {
     use winreg::RegKey;
 
     let hkcu = RegKey::predef(HKEY_CURRENT_USER);
-    let Ok(ie) = hkcu.open_subkey("Software\\Microsoft\\Windows\\CurrentVersion\\Internet Settings") else {
+    let Ok(ie) =
+        hkcu.open_subkey("Software\\Microsoft\\Windows\\CurrentVersion\\Internet Settings")
+    else {
         return;
     };
 
@@ -83,7 +81,8 @@ fn setup_proxy_env() {
     // ProxyServer is either a bare "host:port" or a semicolon-separated
     // "proto=host:port" list (e.g. "http=127.0.0.1:8080;https=127.0.0.1:8080;socks=127.0.0.1:1080").
     let make_url = |addr: &str| -> String {
-        if addr.starts_with("http://") || addr.starts_with("https://") || addr.starts_with("socks") {
+        if addr.starts_with("http://") || addr.starts_with("https://") || addr.starts_with("socks")
+        {
             addr.to_string()
         } else {
             format!("http://{}", addr)
@@ -155,22 +154,6 @@ fn setup_proxy_env() {
             std::env::set_var("no_proxy", &no_proxy);
         }
     }
-}
-
-#[cfg(not(target_os = "windows"))]
-fn setup_proxy_env() {}
-
-
-#[cfg(target_os = "linux")]
-fn is_newer_version(latest: &str, current: &str) -> bool {
-    let parse = |s: &str| -> Option<(u32, u32, u32)> {
-        let parts: Vec<u32> = s.trim_start_matches('v')
-            .split('.')
-            .filter_map(|p| p.parse().ok())
-            .collect();
-        if parts.len() >= 3 { Some((parts[0], parts[1], parts[2])) } else { None }
-    };
-    matches!((parse(latest), parse(current)), (Some(l), Some(c)) if l > c)
 }
 
 /// If a Resolve server is already running (e.g. from a previous app session
@@ -246,43 +229,17 @@ fn trigger_install_update(state: tauri::State<InstallSignal>) {
 /// Build the main GUI window programmatically.
 ///
 /// The window is intentionally NOT declared in `tauri.conf.json`: a config-defined
-/// window is created automatically at startup, which spins up a webview even for a
-/// headless CLI run (adding startup cost, a dock/taskbar flash, and a needless
-/// WebView/WebKitGTK dependency). Creating it here means it only exists in GUI mode.
-///
-/// Mirrors the previous `tauri.conf.json` window config. It starts hidden and is
-/// shown later (after the macOS traffic-light positioner is installed), matching the
-/// existing startup flow.
+/// window is created automatically at startup. Creating it here keeps startup and
+/// focus behavior explicit for the Windows desktop application.
 fn create_main_window(app: &tauri::AppHandle) -> tauri::Result<tauri::WebviewWindow> {
-    #[allow(unused_mut)]
-    let mut builder =
-        tauri::WebviewWindowBuilder::new(app, "main", tauri::WebviewUrl::App("index.html".into()))
-            .title("AutoSubs")
-            .inner_size(750.0, 700.0)
-            .decorations(true)
-            .accept_first_mouse(true)
-            .visible(false);
-
-    #[cfg(target_os = "macos")]
-    {
-        // Empty native title for the overlay title bar (no centered text), set
-        // at creation so we don't need a post-creation set_title that would
-        // trigger an AppKit relayout. Traffic-light position is left to Tauri's
-        // built-in `traffic_light_position`.
-        builder = builder
-            .title("")
-            .title_bar_style(tauri::TitleBarStyle::Overlay)
-            .traffic_light_position(tauri::LogicalPosition::new(16.0_f64, 25.0_f64));
-    }
-
-    // `zoom_hotkeys_enabled` is only available off macOS without the
-    // `macos-private-api` feature; matches the old config's `zoomHotkeysEnabled`.
-    #[cfg(not(target_os = "macos"))]
-    {
-        builder = builder.zoom_hotkeys_enabled(true);
-    }
-
-    builder.build()
+    tauri::WebviewWindowBuilder::new(app, "main", tauri::WebviewUrl::App("index.html".into()))
+        .title("AutoSubs")
+        .inner_size(750.0, 700.0)
+        .decorations(true)
+        .accept_first_mouse(true)
+        .visible(false)
+        .zoom_hotkeys_enabled(true)
+        .build()
 }
 
 fn main() {
@@ -295,18 +252,9 @@ fn main() {
     // filtered rather than being dumped raw to stderr.
     transcription_engine::install_logging_hooks();
 
-    // Decide GUI vs headless from raw argv *before* building, so we can hide the
-    // window and skip GUI-only plugins (single-instance would forward our args to
-    // a running GUI and exit, breaking a CLI run while the app is open).
-    let headless = cli::is_headless_invocation();
-    if headless {
-        cli::attach_console();
-    }
-
-    let mut builder = tauri::Builder::default()
+    tauri::Builder::default()
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_dialog::init())
-        .plugin(tauri_plugin_os::init())
         .plugin(StoreBuilder::default().build())
         // Register each plugin
         .plugin(http_plugin())
@@ -315,46 +263,20 @@ fn main() {
         .plugin(shell_plugin())
         .plugin(clipboard_plugin())
         .plugin(opener_plugin())
-        .plugin(tauri_plugin_cli::init());
-
-    if !headless {
-        builder = builder.plugin(single_instance_plugin(|app, _args, _cwd| {
+        .plugin(single_instance_plugin(|app, _args, _cwd| {
             // Focus the existing window when a second instance is launched
             let _ = app.get_webview_window("main").map(|w| w.set_focus());
-        }));
-    }
-
-    builder
-        .setup(move |app| {
-            // Initialize backend logging (file + in-memory ring buffer). Logs go to
-            // the log file only, never stdout/stderr, so CLI output stays clean.
+        }))
+        .setup(|app| {
+            // Initialize backend logging (file + in-memory ring buffer).
             crate::logging::init_logging(&app.handle());
-
-            if headless {
-                // Headless/CLI: never create a window. Hide the macOS dock icon so a
-                // CLI run is fully invisible, then run the subcommand and exit.
-                #[cfg(target_os = "macos")]
-                app.set_activation_policy(tauri::ActivationPolicy::Accessory);
-
-                let handle = app.handle().clone();
-                tauri::async_runtime::spawn(async move {
-                    cli::run(handle).await;
-                });
-                return Ok(());
-            }
 
             // GUI mode: create the main window programmatically (see create_main_window
             // for why it isn't declared in tauri.conf.json).
             create_main_window(app.handle())?;
 
-            crate::adobe_bridge::init_adobe_server(app.handle().clone());
-
-            // Set window title to "AutoSubs" on Windows and Linux for taskbar display
-            #[cfg(any(target_os = "windows", target_os = "linux"))]
-            {
-                if let Some(window) = app.get_webview_window("main") {
-                    let _ = window.set_title("AutoSubs");
-                }
+            if let Some(window) = app.get_webview_window("main") {
+                let _ = window.set_title("AutoSubs");
             }
 
             if let Some(window) = app.get_webview_window("main") {
@@ -439,29 +361,6 @@ fn main() {
 
             let handle = app.handle().clone();
             tauri::async_runtime::spawn(async move {
-                #[cfg(target_os = "linux")]
-                {
-                    // The Tauri updater only supports AppImage on Linux; we distribute .deb and
-                    // Flatpak instead. Fetch latest.json ourselves and emit a link for the user.
-                    let current = handle.package_info().version.to_string();
-                    let endpoint = "https://github.com/tmoroney/auto-subs/releases/latest/download/latest.json";
-                    if let Ok(client) = reqwest::Client::builder()
-                        .timeout(Duration::from_secs(10))
-                        .build()
-                    {
-                        if let Ok(resp) = client.get(endpoint).send().await {
-                            if let Ok(body) = resp.json::<serde_json::Value>().await {
-                                if let Some(latest) = body.get("version").and_then(|v| v.as_str()) {
-                                    if is_newer_version(latest, &current) {
-                                        let _ = handle.emit("update-available-link", json!({ "version": latest }));
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-
-                #[cfg(not(target_os = "linux"))]
                 if let Ok(builder) = handle.updater_builder().build() {
                   if let Ok(Some(info)) = builder.check().await {
                     let title = "Update available".to_string();
@@ -550,23 +449,14 @@ fn main() {
             logging::open_log_dir,
             resolve_bridge::resolve_bridge,
             resolve_bridge::get_resolve_server_version,
-            adobe_bridge::send_to_adobe,
             trigger_install_update,
             audio_preprocess::extract_audio_peaks,
-            cli::cli_command_status,
-            cli::install_cli_command,
-            cli::uninstall_cli_command
         ])
         .build(tauri::generate_context!())
         .expect("error while building Tauri application")
-        .run(move |app, event| {
+        .run(|app, event| {
             match event {
                 RunEvent::Ready => {
-                    // Headless runs keep the window hidden; cli::run drives the work
-                    // and exits the process itself.
-                    if headless {
-                        return;
-                    }
                     let app_handle = app.clone();
                     tauri::async_runtime::spawn(async move {
                         for delay_ms in [100_u64, 500, 1200] {
@@ -644,32 +534,6 @@ fn main() {
                         std::thread::spawn(|| {
                             std::thread::sleep(Duration::from_millis(1200));
                             std::process::exit(0);
-                        });
-                    }
-
-                    // Non-Windows: keep async path
-                    #[cfg(not(target_os = "windows"))]
-                    {
-                        let app_handle = app.clone();
-                        tauri::async_runtime::spawn(async move {
-                            // short timeout to avoid hanging on exit
-                            let client = Client::builder()
-                                .no_proxy()
-                                .tcp_nodelay(true)
-                                .timeout(Duration::from_millis(750))
-                                .build()
-                                .unwrap_or_else(|_| Client::new());
-
-                            let url = "http://127.0.0.1:56002/";
-                            let _ = client
-                                .post(url)
-                                .header("Connection", "close")
-                                .json(&json!({ "func": "Exit" }))
-                                .send()
-                                .await;
-
-                            tokio::time::sleep(Duration::from_millis(150)).await;
-                            app_handle.exit(0);
                         });
                     }
                 }

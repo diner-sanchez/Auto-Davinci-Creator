@@ -4,7 +4,6 @@ Set-StrictMode -Version Latest
 $script:AppRoot = Split-Path -Parent $PSScriptRoot
 $script:RepoRoot = Split-Path -Parent $script:AppRoot
 $script:TauriRoot = Join-Path $script:AppRoot "src-tauri"
-$script:AdobeRoot = Join-Path $script:RepoRoot "Adobe-Extension"
 $script:CargoTargetDir = "C:\ct"
 $script:FfmpegVersion = "V8.0.0"
 $script:FfmpegArchiveSha256 = "4bfa6b3f3e4eac124cd9141d43e2819abb050b33c2fdc6e30b180b5e0b34281a"
@@ -263,8 +262,7 @@ function Assert-FfmpegReady {
 
 function Assert-NpmDependencies {
   $appCli = Join-Path $script:AppRoot "node_modules\@tauri-apps\cli"
-  $adobeCli = Join-Path $script:AdobeRoot "node_modules\vite"
-  if (-not (Test-Path -LiteralPath $appCli) -or -not (Test-Path -LiteralPath $adobeCli)) {
+  if (-not (Test-Path -LiteralPath $appCli)) {
     throw "npm dependencies are incomplete. Run npm run setup:win first."
   }
 }

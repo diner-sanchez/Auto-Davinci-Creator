@@ -25,15 +25,6 @@
       "title": "Язык приложения",
       "description": "Меняет язык меню и кнопок"
     },
-    "cli": {
-      "title": "Инструмент командной строки",
-      "description": "Установите команду {{cmd}}, чтобы расшифровывать файлы из любого терминала.",
-      "install": "Установить",
-      "remove": "Удалить",
-      "available": "Доступно",
-      "notFound": "Не найдено",
-      "errorTitle": "Инструмент командной строки"
-    },
     "restartOnboarding": "Пройти знакомство заново",
     "openLogsFolder": "Открыть папку с логами",
     "reset": {
@@ -533,26 +524,6 @@
         "cantConnect": "Не удаётся подключиться к таймлайну",
         "openResolve": "Откройте DaVinci Resolve и перейдите в Workspace → Scripts → AutoSubs"
       }
-    },
-    "premiere": {
-      "productName": "Premiere Pro",
-      "description": "Интеграция через расширение Adobe",
-      "tooltip": {
-        "connected": "Подключено",
-        "canGetAudio": "Можно добавлять субтитры.",
-        "disconnected": "Расширение отключено",
-        "openPremiere": "Откройте Premiere Pro для автоматического подключения."
-      }
-    },
-    "aftereffects": {
-      "productName": "After Effects",
-      "description": "Интеграция через расширение Adobe",
-      "tooltip": {
-        "connected": "Подключено",
-        "canGetAudio": "Можно добавлять субтитры.",
-        "disconnected": "Расширение отключено",
-        "openAfterEffects": "Откройте After Effects для автоматического подключения."
-      }
     }
   },
   "theme": {
@@ -668,7 +639,7 @@
     "chooseTrack": "Выберите выходную дорожку",
     "reviewAndSend": "Проверить и отправить",
     "errors": {
-      "notConnected": "Редактор не подключён. Подключите DaVinci Resolve, Adobe Premiere Pro или After Effects, чтобы настраивать шаблоны.",
+      "notConnected": "DaVinci Resolve не подключён. Откройте Resolve для настройки шаблонов.",
       "timedOut": "Время ожидания истекло. Убедитесь, что программа монтажа запущена, и повторите попытку."
     },
     "sentAgain": "Отправлено · Отправить снова",

@@ -25,15 +25,6 @@
       "title": "App Language",
       "description": "Updates menus and buttons"
     },
-    "cli": {
-      "title": "Command-line tool",
-      "description": "Install the {{cmd}} command so you can transcribe files from any terminal.",
-      "install": "Install",
-      "remove": "Remove",
-      "available": "Available",
-      "notFound": "Not found",
-      "errorTitle": "Command-line tool"
-    },
     "restartOnboarding": "Restart Onboarding",
     "openLogsFolder": "Open Logs Folder",
     "reset": {
@@ -543,26 +534,6 @@
         "cantConnect": "Can't connect to timeline",
         "openResolve": "Open DaVinci Resolve and go to Workspace → Scripts → AutoSubs"
       }
-    },
-    "premiere": {
-      "productName": "Premiere Pro",
-      "description": "Adobe extension integration",
-      "tooltip": {
-        "connected": "Connected",
-        "canGetAudio": "Ready to add subtitles.",
-        "disconnected": "Extension disconnected",
-        "openPremiere": "Open Premiere Pro to connect automatically."
-      }
-    },
-    "aftereffects": {
-      "productName": "After Effects",
-      "description": "Adobe extension integration",
-      "tooltip": {
-        "connected": "Connected",
-        "canGetAudio": "Ready to add subtitles.",
-        "disconnected": "Extension disconnected",
-        "openAfterEffects": "Open After Effects to connect automatically."
-      }
     }
   },
   "theme": {
@@ -678,7 +649,7 @@
     "chooseTrack": "Choose an output track",
     "reviewAndSend": "Review & Send",
     "errors": {
-      "notConnected": "No editor connected. Connect to DaVinci Resolve, Adobe Premiere Pro, or After Effects to customise templates.",
+      "notConnected": "DaVinci Resolve is not connected. Open Resolve to customise templates.",
       "timedOut": "Connection timed out. Ensure your editing software is running and try again."
     },
     "sentAgain": "Sent · Send again",

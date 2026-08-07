@@ -15,17 +15,14 @@ if ($Signed) {
   Write-Host "Building unsigned local Windows release without updater artifacts."
 }
 
-Write-Host "Building and copying the Adobe CEP extension..."
 Push-Location $script:AppRoot
 try {
-  & npm.cmd run build:adobe-extension
-  if ($LASTEXITCODE -ne 0) {
-    throw "Adobe CEP build failed."
-  }
-
-  $adobeManifest = Join-Path $script:TauriRoot "resources\com.autosubs.adobe\CSXS\manifest.xml"
-  if (-not (Test-Path -LiteralPath $adobeManifest)) {
-    throw "Adobe CEP build completed without copying CSXS\manifest.xml into the Tauri resources."
+  # Tauri does not remove resources left by an earlier configuration. Clean only
+  # the generated release resource staging directory so removed integrations
+  # cannot leak into a later installer through CARGO_TARGET_DIR state.
+  $releaseResources = Join-Path $script:CargoTargetDir "release\resources"
+  if (Test-Path -LiteralPath $releaseResources) {
+    Remove-Item -LiteralPath $releaseResources -Recurse -Force
   }
 
   $tauriArguments = @("run", "tauri", "--", "build")

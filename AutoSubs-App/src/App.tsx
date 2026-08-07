@@ -337,12 +337,10 @@ function AppContentBody() {
                         segments={livePreviewSegments}
                         isComplete={!isDraftMode}
                         progress={heldProgressRef.current}
-                        isFullScreen={isMobile}
                         onClose={handleCloseSubtitleViewer}
                       />
                     ) : (
                       <SubtitleViewerPanel
-                        isFullScreen={isMobile}
                         onClose={handleCloseSubtitleViewer}
                         transcriptDocuments={transcriptDocuments}
                         isLoadingTranscriptDocuments={!hasLoadedTranscriptDocuments}

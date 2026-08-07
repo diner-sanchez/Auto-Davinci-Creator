@@ -1,5 +1,4 @@
 import { SupportedUiLanguage } from '@/i18n';
-import { Integration } from '@/contexts/IntegrationContext';
 
 // Error message interface
 export interface ErrorMsg {
@@ -41,7 +40,6 @@ export interface Word {
     line_number: number;
     probability?: number;
 }
-export type AdobeIntegration = 'premiere' | 'aftereffects';
 export interface Subtitle {
     id: number;
     start: number;
@@ -117,10 +115,6 @@ export interface Model {
 // Settings Interface
 export interface Settings {
     // Mode
-    audioInputMode: "file" | "timeline",
-    preferredEditorIntegration: Integration;
-
-
     // UI settings
     uiLanguage: SupportedUiLanguage;
     onboardingCompleted: boolean;
@@ -160,8 +154,8 @@ export interface Settings {
     customPrompt: string,
     customMaxCharsPerLine: number,
 
-    // Adobe integrations
-    selectedInputTracksByApp: Record<Integration, string[]>;
+    // Resolve integration
+    selectedInputTracks: string[];
     selectedOutputTrack: string;
     selectedTemplate: Template;
 

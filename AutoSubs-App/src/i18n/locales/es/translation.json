@@ -25,15 +25,6 @@
       "title": "Idioma de la aplicación",
       "description": "Actualiza menús y botones"
     },
-    "cli": {
-      "title": "Herramienta de línea de comandos",
-      "description": "Instala el comando {{cmd}} para poder transcribir archivos desde cualquier terminal.",
-      "install": "Instalar",
-      "remove": "Quitar",
-      "available": "Disponible",
-      "notFound": "No encontrado",
-      "errorTitle": "Herramienta de línea de comandos"
-    },
     "restartOnboarding": "Reiniciar integración",
     "openLogsFolder": "Abrir carpeta de registros",
     "reset": {
@@ -523,26 +514,6 @@
         "cantConnect": "No se puede conectar a la línea de tiempo",
         "openResolve": "Abre DaVinci Resolve y ve a Workspace → Scripts → AutoSubs"
       }
-    },
-    "premiere": {
-      "productName": "Premiere Pro",
-      "description": "Integración de extensión de Adobe",
-      "tooltip": {
-        "connected": "Conectado",
-        "canGetAudio": "Puedes obtener el audio de la línea de tiempo y añadirle subtítulos.",
-        "disconnected": "Extensión desconectada",
-        "openPremiere": "Abre Premiere Pro para conectarte automáticamente."
-      }
-    },
-    "aftereffects": {
-      "productName": "After Effects",
-      "description": "Integración de extensión de Adobe",
-      "tooltip": {
-        "connected": "Conectado",
-        "canGetAudio": "Puedes obtener el audio de la composición y añadirle subtítulos.",
-        "disconnected": "Extensión desconectada",
-        "openAfterEffects": "Abre After Effects para conectarte automáticamente."
-      }
     }
   },
   "theme": {
@@ -657,7 +628,7 @@
     "chooseTrack": "Elige una pista de salida",
     "reviewAndSend": "Revisar y enviar",
     "errors": {
-      "notConnected": "Ningún editor conectado. Conecta DaVinci Resolve, Adobe Premiere Pro o After Effects para personalizar plantillas.",
+      "notConnected": "DaVinci Resolve no está conectado. Abre Resolve para personalizar plantillas.",
       "timedOut": "Se agotó el tiempo de conexión. Asegúrate de que tu software de edición esté abierto e inténtalo de nuevo."
     },
     "sentAgain": "Enviado · Enviar de nuevo",

@@ -46,7 +46,6 @@ import { cn } from "@/lib/utils";
 interface OutputPanelProps {
   timelineInfo?: TimelineInfo;
   isConnected: boolean;
-  selectedIntegration?: "davinci" | "premiere" | "aftereffects";
   templates: Template[];
   templatesLoading: boolean;
   templatesLoaded: boolean;
@@ -83,7 +82,6 @@ interface OutputPanelProps {
 export function OutputPanel({
   timelineInfo,
   isConnected,
-  selectedIntegration,
   templates,
   templatesLoading,
   templatesLoaded,
@@ -95,9 +93,6 @@ export function OutputPanel({
   children,
 }: OutputPanelProps) {
   const { t } = useTranslation();
-  const isAdobe =
-    selectedIntegration === "premiere" || selectedIntegration === "aftereffects";
-
   const { subtitles, speakers, updateSpeakers, currentSubtitleDocumentFilename } =
     useSubtitleDocument();
 
@@ -192,7 +187,6 @@ export function OutputPanel({
   // ── Template loading ────────────────────────────────────────────────────
   const shouldLoadTemplates =
     expanded &&
-    !isAdobe &&
     !templatesLoaded &&
     !templatesLoading &&
     !!onLoadTemplates;
@@ -235,7 +229,6 @@ export function OutputPanel({
   // row so it is read *before* the send button is pressed.
   const shouldCheckConflicts =
     isConnected &&
-    !isAdobe &&
     !!currentSubtitleDocumentFilename &&
     !!selectedOutputTrack;
 
@@ -275,21 +268,14 @@ export function OutputPanel({
   // A saved track can disappear when the user switches timeline. Sending
   // blind in that case would drop subtitles somewhere unexpected.
   const trackIsValid =
-    isAdobe ||
     outputTracks.length === 0 ||
     outputTracks.some((track) => track.value === selectedOutputTrack);
 
   const needsTrackChoice = !trackIsValid;
 
   const summaryParts: string[] = [];
-  if (isAdobe) {
-    summaryParts.push(
-      selectedIntegration === "aftereffects" ? "After Effects" : "Premiere Pro",
-    );
-  } else {
-    summaryParts.push(trackLabel || t("output.track.none"));
-    summaryParts.push(styleLabel);
-  }
+  summaryParts.push(trackLabel || t("output.track.none"));
+  summaryParts.push(styleLabel);
   if (speakers.length > 1) {
     summaryParts.push(t("output.speakerCount", { count: speakers.length }));
   }
@@ -398,7 +384,6 @@ export function OutputPanel({
           <OutputSheet
             closing={closing}
           isConnected={isConnected}
-          isAdobe={isAdobe}
           focusSection={focusSection}
           onFocusHandled={clearFocusSection}
           onBack={handleToggle}
@@ -537,7 +522,6 @@ export function OutputPanel({
 
 interface OutputSheetProps {
   isConnected: boolean;
-  isAdobe: boolean;
   closing: boolean;
   focusSection: OutputSection | null;
   onFocusHandled: () => void;
@@ -578,7 +562,6 @@ function OutputSheet(props: OutputSheetProps) {
   const {
     closing,
     isConnected,
-    isAdobe,
     focusSection,
     onFocusHandled,
     createSession,
@@ -671,7 +654,6 @@ function OutputSheet(props: OutputSheetProps) {
           </p>
         )}
 
-        {!isAdobe && (
           <section ref={trackRef} className="space-y-1.5">
             <Label className="pl-1 text-xs text-muted-foreground">
               {t("output.track.label")}
@@ -698,7 +680,6 @@ function OutputSheet(props: OutputSheetProps) {
               </div>
             )}
           </section>
-        )}
 
         {speakers.length > 1 && (
           <section ref={speakersRef} className="space-y-1.5">
@@ -715,7 +696,6 @@ function OutputSheet(props: OutputSheetProps) {
 
         {/* Style last: it is the only section that grows, so it owns the
             page scroll instead of fighting a nested one. */}
-        {!isAdobe && (
           <section ref={styleRef} className="space-y-4">
             <CaptionTemplateSelectionContent
               mode={props.captionMode}
@@ -741,7 +721,6 @@ function OutputSheet(props: OutputSheetProps) {
               hasAnimatedTemplate={props.hasAnimatedTemplate}
             />
           </section>
-        )}
 
           </div>
         </div>

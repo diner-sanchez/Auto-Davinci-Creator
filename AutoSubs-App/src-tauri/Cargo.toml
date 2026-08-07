@@ -13,9 +13,6 @@ description = "Transcribe and diarize audio files"
 authors = ["Tom Moroney"]
 edition = "2024"
 
-[env]
-WHISPER_NO_VULKAN = "1"
-
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
 
 [lib]
@@ -44,15 +41,11 @@ tauri-plugin-shell = "2"
 tauri-plugin-clipboard-manager = "2"
 tauri-plugin-opener = "2"
 tauri-plugin-single-instance = "2"
-tauri-plugin-cli = "2"
 
 reqwest = { version = "0.11", features = ["json", "blocking"] }
 
 # Add tokio for asynchronous runtime
 tokio = { version = "1", features = ["full"] }
-tokio-tungstenite = "0.20"
-futures-util = "0.3"
-tauri-plugin-os = "2"
 
 # Transcription engine
 transcription-engine = { path = "crates/transcription-engine", default-features = false }
@@ -77,8 +70,5 @@ tauri-plugin-updater = "2"
 winreg = "0.55"
 
 [features]
-default = ["mac-aarch"]
-mac-aarch = ["transcription-engine/mac-aarch"]
-mac-x86_64 = ["transcription-engine/mac-x86_64"]
+default = ["windows"]
 windows = ["transcription-engine/windows"]
-linux = ["transcription-engine/linux"]

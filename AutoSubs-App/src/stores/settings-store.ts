@@ -1,6 +1,5 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
-import { platform } from "@tauri-apps/plugin-os";
 import { Settings } from "@/types";
 import { getPreferredUiLanguage, normalizeUiLanguage, initI18n } from "@/i18n";
 import {
@@ -19,10 +18,6 @@ const STORE_KEY = "settings";
 
 // ─── Default settings ─────────────────────────────────────────────────────
 export const DEFAULT_SETTINGS: Settings = {
-  // Mode
-  audioInputMode: "timeline",
-  preferredEditorIntegration: "davinci",
-
   // UI settings
   uiLanguage: "en",
   onboardingCompleted: false,
@@ -63,11 +58,7 @@ export const DEFAULT_SETTINGS: Settings = {
   customMaxCharsPerLine: 38,
 
   // Resolve settings
-  selectedInputTracksByApp: {
-    davinci: ["1"],
-    premiere: [],
-    aftereffects: [],
-  },
+  selectedInputTracks: ["1"],
   selectedOutputTrack: "1",
   selectedTemplate: { value: "Default Template", label: "Default Template" },
 
@@ -175,9 +166,6 @@ export const useSettingsStore = create<SettingsStore>()(
  */
 export async function hydrateSettingsStore(): Promise<void> {
   try {
-    const currentPlatform = await platform();
-    const isWindows = currentPlatform === "windows";
-
     const hasData = await hasStoredValue(STORE_FILE, STORE_KEY);
 
     if (!hasData) {
@@ -185,7 +173,7 @@ export async function hydrateSettingsStore(): Promise<void> {
       // DEFAULT_SETTINGS. With no persisted data, zustand's default merge
       // keeps these values as-is.
       useSettingsStore.setState({
-        enableDTW: !isWindows,
+        enableDTW: false,
         uiLanguage: getPreferredUiLanguage(),
       });
     }

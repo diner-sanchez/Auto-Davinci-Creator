@@ -25,15 +25,6 @@
       "title": "App-Sprache",
       "description": "Aktualisiert Menüs und Buttons"
     },
-    "cli": {
-      "title": "Befehlszeilentool",
-      "description": "Installiere den {{cmd}}-Befehl, damit du Dateien von jedem Terminal transkribieren kannst.",
-      "install": "Installieren",
-      "remove": "Entfernen",
-      "available": "Verfügbar",
-      "notFound": "Nicht gefunden",
-      "errorTitle": "Befehlszeilentool"
-    },
     "restartOnboarding": "Onboarding neu starten",
     "openLogsFolder": "Logs-Ordner öffnen",
     "preset": {
@@ -523,26 +514,6 @@
         "cantConnect": "Keine Verbindung zur Timeline möglich",
         "openResolve": "Öffne DaVinci Resolve und gehe zu Arbeitsbereich → Skripte → AutoSubs"
       }
-    },
-    "premiere": {
-      "productName": "Premiere Pro",
-      "description": "Adobe-Erweiterungs-Integration",
-      "tooltip": {
-        "connected": "Verbunden",
-        "canGetAudio": "Sie können Audio von der Timeline abrufen und Untertitel hinzufügen.",
-        "disconnected": "Erweiterung getrennt",
-        "openPremiere": "Premiere Pro öffnen, um automatisch eine Verbindung herzustellen."
-      }
-    },
-    "aftereffects": {
-      "productName": "After Effects",
-      "description": "Adobe-Erweiterungs-Integration",
-      "tooltip": {
-        "connected": "Verbunden",
-        "canGetAudio": "Sie können Audio aus der Komposition abrufen und Untertitel hinzufügen.",
-        "disconnected": "Erweiterung getrennt",
-        "openAfterEffects": "Öffnen Sie After Effects, um automatisch zu verbinden."
-      }
     }
   },
   "theme": {
@@ -657,7 +628,7 @@
     "chooseTrack": "Ausgabespur wählen",
     "reviewAndSend": "Prüfen & Senden",
     "errors": {
-      "notConnected": "Kein Editor verbunden. Verbinde DaVinci Resolve, Adobe Premiere Pro oder After Effects, um Vorlagen anzupassen.",
+      "notConnected": "DaVinci Resolve ist nicht verbunden. Öffne Resolve, um Vorlagen anzupassen.",
       "timedOut": "Zeitüberschreitung. Stelle sicher, dass deine Schnittsoftware läuft, und versuche es erneut."
     },
     "sentAgain": "Gesendet · Erneut senden",
