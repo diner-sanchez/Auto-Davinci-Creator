@@ -24,6 +24,7 @@ use tauri_plugin_store::Builder as StoreBuilder;
 use tokio::process::Command as TokioCommand;
 
 mod audio_preprocess;
+mod analysis_jobs;
 mod logging;
 mod models;
 mod resolve_bridge;
@@ -271,6 +272,11 @@ fn main() {
             // Initialize backend logging (file + in-memory ring buffer).
             crate::logging::init_logging(&app.handle());
 
+            let analysis_manager = analysis_jobs::AnalysisManager::initialize(&app.handle())
+                .map_err(|error| std::io::Error::other(format!("analysis manager initialization failed: {error}")))?;
+            app.manage(analysis_manager.clone());
+            analysis_jobs::resume_pending_jobs(app.handle().clone(), analysis_manager);
+
             // GUI mode: create the main window programmatically (see create_main_window
             // for why it isn't declared in tauri.conf.json).
             create_main_window(app.handle())?;
@@ -451,6 +457,12 @@ fn main() {
             resolve_bridge::get_resolve_server_version,
             trigger_install_update,
             audio_preprocess::extract_audio_peaks,
+            analysis_jobs::start_analysis_job,
+            analysis_jobs::list_analysis_jobs,
+            analysis_jobs::get_analysis_job,
+            analysis_jobs::cancel_analysis_job,
+            analysis_jobs::retry_analysis_job,
+            analysis_jobs::delete_analysis_job,
         ])
         .build(tauri::generate_context!())
         .expect("error while building Tauri application")

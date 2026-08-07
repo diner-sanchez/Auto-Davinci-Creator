@@ -6,6 +6,12 @@
     "path": "路径", "duration": "时长", "frameRate": "帧率", "resolution": "分辨率", "codec": "编解码器", "startTimecode": "起始时间码", "markers": "标记", "selectFile": "选择文件以查看元数据。", "selectionValid": "选择已就绪", "selectionInvalid": "选择需要检查", "eligibleCount": "{{total}} 个项目中有 {{eligible}} 个可用", "selectSourceAndTimeline": "请选择源文件夹和目标时间线。",
     "validation": { "folder_not_found": "源文件夹已不存在。", "timeline_not_found": "目标时间线已不存在。", "folder_empty": "所选文件夹为空。", "no_eligible_media": "未找到在线的视频或音频。", "contains_offline_media": "离线媒体将被跳过。", "no_unlocked_video_track": "时间线没有未锁定的视频轨道。" }
   },
+  "analysis": {
+    "analyzeFolder": "分析文件夹", "jobStatus": "分析", "cancel": "取消", "resume": "继续", "forceReanalysis": "重新分析", "delete": "删除",
+    "stages": { "DISCOVERED": "已发现", "QUEUED": "排队中", "PREPROCESSING": "预处理中", "TRANSCRIBING": "转录中", "SHOT_DETECTION": "镜头检测中", "AUDIO_ANALYSIS": "音频分析中", "SEMANTIC_SEGMENTATION": "正在创建语义片段", "READY_FOR_REVIEW": "可供审阅", "FAILED": "失败", "CANCELLED": "已取消" },
+    "summary": { "transcript": "转录区间", "shots": "镜头", "audio": "音频窗口", "segments": "片段" },
+    "codes": { "analysis_asset_offline": "媒体已离线。", "analysis_asset_incompatible": "媒体类型不兼容。", "analysis_asset_missing_path": "媒体没有本地路径。", "analysis_asset_not_found": "找不到本地文件。", "analysis_shot_detection_failed": "镜头检测失败。", "analysis_audio_decode_failed": "音频分析失败。", "analysis_unknown_error": "分析失败。" }
+  },
   "settings": {
     "title": "设置",
     "description": "配置您的 AutoSubs 偏好和选项。",

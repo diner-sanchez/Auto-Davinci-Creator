@@ -6,6 +6,12 @@
     "path": "Путь", "duration": "Длительность", "frameRate": "Частота кадров", "resolution": "Разрешение", "codec": "Кодек", "startTimecode": "Начальный таймкод", "markers": "Маркеры", "selectFile": "Выберите файл для просмотра метаданных.", "selectionValid": "Выбор готов", "selectionInvalid": "Выбор требует внимания", "eligibleCount": "Подходит {{eligible}} из {{total}} элементов", "selectSourceAndTimeline": "Выберите исходную папку и целевой таймлайн.",
     "validation": { "folder_not_found": "Исходная папка больше не существует.", "timeline_not_found": "Целевой таймлайн больше не существует.", "folder_empty": "Выбранная папка пуста.", "no_eligible_media": "Нет доступного видео или аудио.", "contains_offline_media": "Недоступные медиа будут пропущены.", "no_unlocked_video_track": "На таймлайне нет разблокированных видеодорожек." }
   },
+  "analysis": {
+    "analyzeFolder": "Анализировать папку", "jobStatus": "Анализ", "cancel": "Отменить", "resume": "Продолжить", "forceReanalysis": "Анализировать снова", "delete": "Удалить",
+    "stages": { "DISCOVERED": "Обнаружено", "QUEUED": "В очереди", "PREPROCESSING": "Предобработка", "TRANSCRIBING": "Транскрибация", "SHOT_DETECTION": "Поиск планов", "AUDIO_ANALYSIS": "Анализ аудио", "SEMANTIC_SEGMENTATION": "Создание смысловых сегментов", "READY_FOR_REVIEW": "Готово к проверке", "FAILED": "Ошибка", "CANCELLED": "Отменено" },
+    "summary": { "transcript": "Фрагменты текста", "shots": "Планы", "audio": "Окна аудио", "segments": "Сегменты" },
+    "codes": { "analysis_asset_offline": "Медиафайл не в сети.", "analysis_asset_incompatible": "Тип медиафайла несовместим.", "analysis_asset_missing_path": "Нет локального пути.", "analysis_asset_not_found": "Локальный файл не найден.", "analysis_shot_detection_failed": "Не удалось определить планы.", "analysis_audio_decode_failed": "Не удалось проанализировать аудио.", "analysis_unknown_error": "Ошибка анализа." }
+  },
   "settings": {
     "title": "Настройки",
     "description": "Настройте параметры и предпочтения AutoSubs.",

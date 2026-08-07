@@ -6,6 +6,12 @@
     "path": "경로", "duration": "길이", "frameRate": "프레임 속도", "resolution": "해상도", "codec": "코덱", "startTimecode": "시작 타임코드", "markers": "마커", "selectFile": "메타데이터를 볼 파일을 선택하세요.", "selectionValid": "선택 준비 완료", "selectionInvalid": "선택 확인 필요", "eligibleCount": "{{total}}개 중 {{eligible}}개 항목 사용 가능", "selectSourceAndTimeline": "소스 폴더와 대상 타임라인을 선택하세요.",
     "validation": { "folder_not_found": "소스 폴더가 더 이상 없습니다.", "timeline_not_found": "대상 타임라인이 더 이상 없습니다.", "folder_empty": "선택한 폴더가 비어 있습니다.", "no_eligible_media": "온라인 비디오 또는 오디오가 없습니다.", "contains_offline_media": "오프라인 미디어는 건너뜁니다.", "no_unlocked_video_track": "잠금 해제된 비디오 트랙이 없습니다." }
   },
+  "analysis": {
+    "analyzeFolder": "폴더 분석", "jobStatus": "분석", "cancel": "취소", "resume": "재개", "forceReanalysis": "다시 분석", "delete": "삭제",
+    "stages": { "DISCOVERED": "검색됨", "QUEUED": "대기 중", "PREPROCESSING": "전처리 중", "TRANSCRIBING": "전사 중", "SHOT_DETECTION": "숏 감지 중", "AUDIO_ANALYSIS": "오디오 분석 중", "SEMANTIC_SEGMENTATION": "의미 구간 생성 중", "READY_FOR_REVIEW": "검토 준비 완료", "FAILED": "실패", "CANCELLED": "취소됨" },
+    "summary": { "transcript": "전사 구간", "shots": "숏", "audio": "오디오 창", "segments": "구간" },
+    "codes": { "analysis_asset_offline": "미디어가 오프라인입니다.", "analysis_asset_incompatible": "호환되지 않는 미디어 형식입니다.", "analysis_asset_missing_path": "로컬 경로가 없습니다.", "analysis_asset_not_found": "로컬 파일을 찾을 수 없습니다.", "analysis_shot_detection_failed": "숏 감지에 실패했습니다.", "analysis_audio_decode_failed": "오디오 분석에 실패했습니다.", "analysis_unknown_error": "분석에 실패했습니다." }
+  },
   "actionBar": {
     "source": "소스",
     "options": "옵션",

@@ -11,7 +11,10 @@ import {
   Folder,
   FolderOpen,
   RefreshCw,
+  RotateCcw,
   Search,
+  Square,
+  Trash2,
 } from "lucide-react"
 import { useTranslation } from "react-i18next"
 
@@ -21,15 +24,27 @@ import {
   getTimelines,
   validateExplorerSelection,
 } from "@/api/resolve-api"
+import {
+  cancelAnalysisJob,
+  defaultAnalysisConfig,
+  deleteAnalysisJob,
+  getAnalysisJob,
+  listenToAnalysisJobs,
+  listAnalysisJobs,
+  retryAnalysisJob,
+  startAnalysisJob,
+} from "@/api/analysis-api"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import { Progress } from "@/components/ui/progress"
 import { cn } from "@/lib/utils"
 import { useSettingsStore } from "@/stores/settings-store"
 import type {
   ExplorerValidation,
+  AnalysisJob,
   MediaPoolFolder,
   MediaPoolItem,
   ResolveTimeline,
@@ -37,6 +52,19 @@ import type {
 
 interface MediaPoolExplorerProps {
   onBack: () => void
+}
+
+function parseMediaDuration(value: string, frameRate: string): number {
+  const numeric = Number(value)
+  if (Number.isFinite(numeric) && numeric >= 0) return numeric
+  const parts = value.split(":").map(Number)
+  if (parts.some((part) => !Number.isFinite(part))) return 0
+  if (parts.length === 4) {
+    const fps = Number(frameRate) || 30
+    return parts[0] * 3600 + parts[1] * 60 + parts[2] + parts[3] / fps
+  }
+  if (parts.length === 3) return parts[0] * 3600 + parts[1] * 60 + parts[2]
+  return 0
 }
 
 function FolderRow({
@@ -115,6 +143,89 @@ export function MediaPoolExplorer({ onBack }: MediaPoolExplorerProps) {
   const [loading, setLoading] = React.useState(true)
   const [folderLoading, setFolderLoading] = React.useState(false)
   const [error, setError] = React.useState("")
+  const [analysisJob, setAnalysisJob] = React.useState<AnalysisJob | null>(null)
+  const [analysisBusy, setAnalysisBusy] = React.useState(false)
+
+  React.useEffect(() => {
+    let disposed = false
+    let unlisten: (() => void) | undefined
+    void listenToAnalysisJobs((event) => {
+      if (disposed) return
+      setAnalysisJob((current) => {
+        if (current?.id !== event.jobId) return current
+        void getAnalysisJob(event.jobId).then((job) => { if (!disposed) setAnalysisJob(job) })
+        return current
+      })
+    }).then((cleanup) => { if (disposed) cleanup(); else unlisten = cleanup })
+    return () => { disposed = true; unlisten?.() }
+  }, [])
+
+  React.useEffect(() => {
+    let cancelled = false
+    void listAnalysisJobs().then(async (jobs) => {
+      if (!cancelled && jobs[0]) setAnalysisJob(await getAnalysisJob(jobs[0].id))
+    }).catch(() => undefined)
+    return () => { cancelled = true }
+  }, [])
+
+  React.useEffect(() => {
+    if (!analysisJob || ['READY_FOR_REVIEW', 'FAILED', 'CANCELLED'].includes(analysisJob.stage)) return
+    const timer = window.setInterval(() => {
+      void getAnalysisJob(analysisJob.id).then(setAnalysisJob).catch(() => undefined)
+    }, 750)
+    return () => window.clearInterval(timer)
+  }, [analysisJob?.id, analysisJob?.stage])
+
+  const beginAnalysis = React.useCallback(async (force: boolean) => {
+    if (!selectedFolder || !selectedTimelineId) return
+    const timeline = timelines.find((candidate) => candidate.id === selectedTimelineId)
+    if (!timeline) return
+    const assets = items.filter((item) => item.eligible && !item.offline && item.filePath &&
+      (item.kind === "video" || item.kind === "audio" || item.kind === "compound")).map((item) => ({
+        id: item.id,
+        resolveId: item.id,
+        name: item.name,
+        path: item.filePath,
+        folderId: item.folderId,
+        folderPath: item.folderPath,
+        kind: item.kind,
+        online: true,
+        durationSeconds: parseMediaDuration(item.duration, item.frameRate),
+        frameRate: Number(item.frameRate) || undefined,
+        properties: item.properties,
+      }))
+    setAnalysisBusy(true)
+    setError("")
+    try {
+      const job = await startAnalysisJob({
+        folderId: selectedFolder.id,
+        folderName: selectedFolder.name,
+        timelineId: timeline.id,
+        timelineName: timeline.name,
+        includeSubfolders,
+        assets,
+        config: { ...defaultAnalysisConfig, force },
+      })
+      setAnalysisJob(job)
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : String(reason))
+    } finally {
+      setAnalysisBusy(false)
+    }
+  }, [includeSubfolders, items, selectedFolder, selectedTimelineId, timelines])
+
+  const refreshJob = React.useCallback(async (operation: () => Promise<unknown>) => {
+    if (!analysisJob) return
+    setAnalysisBusy(true)
+    try {
+      await operation()
+      setAnalysisJob(await getAnalysisJob(analysisJob.id))
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : String(reason))
+    } finally {
+      setAnalysisBusy(false)
+    }
+  }, [analysisJob])
 
   const loadWorkspace = React.useCallback(async () => {
     setLoading(true)
@@ -231,6 +342,9 @@ export function MediaPoolExplorer({ onBack }: MediaPoolExplorerProps) {
         <Button variant="outline" size="sm" onClick={() => void loadWorkspace()} disabled={loading}>
           <RefreshCw className={cn("mr-2 size-4", loading && "animate-spin")} />
           {t("mediaExplorer.refresh")}
+        </Button>
+        <Button size="sm" onClick={() => void beginAnalysis(false)} disabled={analysisBusy || !validation?.valid}>
+          {t("analysis.analyzeFolder")}
         </Button>
       </header>
 
@@ -381,6 +495,50 @@ export function MediaPoolExplorer({ onBack }: MediaPoolExplorerProps) {
           </div>
         </section>
       </div>
+      {analysisJob && (
+        <section className="m-3 mt-0 rounded-lg border bg-card p-3 text-sm">
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="min-w-[180px] flex-1">
+              <p className="font-medium">{t("analysis.jobStatus")}: {t(`analysis.stages.${analysisJob.stage}`)}</p>
+              <Progress className="mt-2 h-2" value={analysisJob.progress} />
+            </div>
+            {!['READY_FOR_REVIEW', 'FAILED', 'CANCELLED'].includes(analysisJob.stage) && (
+              <Button variant="outline" size="sm" disabled={analysisBusy} onClick={() => void refreshJob(() => cancelAnalysisJob(analysisJob.id))}>
+                <Square className="mr-2 size-3" />{t("analysis.cancel")}
+              </Button>
+            )}
+            {['FAILED', 'CANCELLED'].includes(analysisJob.stage) && (
+              <Button variant="outline" size="sm" disabled={analysisBusy} onClick={() => void refreshJob(() => retryAnalysisJob(analysisJob.id))}>
+                <RotateCcw className="mr-2 size-4" />{t("analysis.resume")}
+              </Button>
+            )}
+            {analysisJob.stage === 'READY_FOR_REVIEW' && (
+              <Button variant="outline" size="sm" disabled={analysisBusy} onClick={() => void beginAnalysis(true)}>
+                <RotateCcw className="mr-2 size-4" />{t("analysis.forceReanalysis")}
+              </Button>
+            )}
+            {['READY_FOR_REVIEW', 'FAILED', 'CANCELLED'].includes(analysisJob.stage) && (
+              <Button variant="ghost" size="sm" disabled={analysisBusy} onClick={() => void (async () => {
+                setAnalysisBusy(true)
+                try { await deleteAnalysisJob(analysisJob.id); setAnalysisJob(null) }
+                catch (reason) { setError(reason instanceof Error ? reason.message : String(reason)) }
+                finally { setAnalysisBusy(false) }
+              })()}>
+                <Trash2 className="mr-2 size-4" />{t("analysis.delete")}
+              </Button>
+            )}
+          </div>
+          <div className="mt-3 grid grid-cols-2 gap-2 text-xs text-muted-foreground md:grid-cols-4">
+            <span>{t("analysis.summary.transcript")}: {analysisJob.assets.reduce((sum, asset) => sum + (asset.results.transcript?.spans.length ?? 0), 0)}</span>
+            <span>{t("analysis.summary.shots")}: {analysisJob.assets.reduce((sum, asset) => sum + (asset.results.shots?.length ?? 0), 0)}</span>
+            <span>{t("analysis.summary.audio")}: {analysisJob.assets.reduce((sum, asset) => sum + (asset.results.audio?.windows.length ?? 0), 0)}</span>
+            <span>{t("analysis.summary.segments")}: {analysisJob.assets.reduce((sum, asset) => sum + (asset.results.segments?.length ?? 0), 0)}</span>
+          </div>
+          {analysisJob.assets.filter((asset) => asset.errorCode).map((asset) => (
+            <p key={asset.asset.id} className="mt-2 text-xs text-destructive">{asset.asset.name}: {t(`analysis.codes.${asset.errorCode}`)}</p>
+          ))}
+        </section>
+      )}
     </div>
   )
 }

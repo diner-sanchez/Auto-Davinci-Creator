@@ -3,7 +3,7 @@
 - Fecha del plan: 2026-08-07
 - Rama de partida: `refactor/phase-2-resolve-only`
 - Base: `7f76e37` (`feat: add Media Pool and timeline explorer`)
-- Estado: plan propuesto; sin implementación
+- Estado: implementado; smoke test real de Resolve pendiente de autorización
 
 ## 1. Resultado esperado
 

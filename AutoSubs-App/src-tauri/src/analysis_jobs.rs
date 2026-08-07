@@ -1,0 +1,1006 @@
+use analysis_engine::{
+    ANALYZER_VERSION, AnalysisConfig, AnalysisEvent, AnalysisJob, AnalysisStage, AnalysisStore,
+    EventKind, MediaAssetSnapshot, StageRecord, TranscriptResult, TranscriptSpan, TranscriptWord,
+    analyze_pcm, fingerprint, parse_ffmpeg_scene_scores, semantic_segments, stage_input_hash,
+};
+use chrono::Utc;
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+use std::collections::HashMap;
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::Instant;
+use tauri::{AppHandle, Emitter, Manager, Runtime};
+use uuid::Uuid;
+
+use crate::transcription_api::FrontendTranscribeOptions;
+
+#[derive(Clone)]
+pub struct AnalysisManager {
+    store: Arc<AnalysisStore>,
+    jobs: Arc<Mutex<HashMap<Uuid, AnalysisJob>>>,
+    cancellations: Arc<Mutex<HashMap<Uuid, Arc<AtomicBool>>>>,
+    worker_active: Arc<AtomicBool>,
+}
+
+impl AnalysisManager {
+    pub fn initialize<R: Runtime>(app: &AppHandle<R>) -> Result<Self, String> {
+        let data = app.path().app_data_dir().map_err(|e| e.to_string())?;
+        let cache = app.path().app_cache_dir().map_err(|e| e.to_string())?;
+        let store = AnalysisStore::new(data, cache).map_err(|e| e.to_string())?;
+        let mut jobs = HashMap::new();
+        for mut job in store.list_jobs().map_err(|e| e.to_string())? {
+            if matches!(
+                job.stage,
+                AnalysisStage::Preprocessing
+                    | AnalysisStage::Transcribing
+                    | AnalysisStage::ShotDetection
+                    | AnalysisStage::AudioAnalysis
+                    | AnalysisStage::SemanticSegmentation
+            ) {
+                job.stage = AnalysisStage::Queued;
+                job.cancel_requested = false;
+                job.updated_at = Utc::now();
+                store.save_job(&job).map_err(|e| e.to_string())?;
+            }
+            jobs.insert(job.id, job);
+        }
+        Ok(Self {
+            store: Arc::new(store),
+            jobs: Arc::new(Mutex::new(jobs)),
+            cancellations: Arc::new(Mutex::new(HashMap::new())),
+            worker_active: Arc::new(AtomicBool::new(false)),
+        })
+    }
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StartAnalysisRequest {
+    pub folder_id: String,
+    pub folder_name: String,
+    pub timeline_id: String,
+    pub timeline_name: String,
+    pub include_subfolders: bool,
+    pub assets: Vec<MediaAssetSnapshot>,
+    #[serde(default)]
+    pub config: AnalysisConfig,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AnalysisJobSummary {
+    pub id: Uuid,
+    pub folder_name: String,
+    pub timeline_name: String,
+    pub stage: AnalysisStage,
+    pub progress: f32,
+    pub asset_count: usize,
+    pub ready_asset_count: usize,
+    pub failed_asset_count: usize,
+    pub created_at: chrono::DateTime<Utc>,
+    pub updated_at: chrono::DateTime<Utc>,
+}
+
+impl From<&AnalysisJob> for AnalysisJobSummary {
+    fn from(job: &AnalysisJob) -> Self {
+        Self {
+            id: job.id,
+            folder_name: job.folder_name.clone(),
+            timeline_name: job.timeline_name.clone(),
+            stage: job.stage,
+            progress: job.progress,
+            asset_count: job.assets.len(),
+            ready_asset_count: job
+                .assets
+                .iter()
+                .filter(|a| a.stage == AnalysisStage::ReadyForReview)
+                .count(),
+            failed_asset_count: job
+                .assets
+                .iter()
+                .filter(|a| a.stage == AnalysisStage::Failed)
+                .count(),
+            created_at: job.created_at,
+            updated_at: job.updated_at,
+        }
+    }
+}
+
+#[tauri::command]
+pub async fn start_analysis_job<R: Runtime>(
+    app: AppHandle<R>,
+    state: tauri::State<'_, AnalysisManager>,
+    request: StartAnalysisRequest,
+) -> Result<AnalysisJob, String> {
+    if request.folder_id.trim().is_empty() {
+        return Err("analysis_folder_required".into());
+    }
+    if request.timeline_id.trim().is_empty() {
+        return Err("analysis_timeline_required".into());
+    }
+    if request.assets.is_empty() {
+        return Err("analysis_no_assets".into());
+    }
+    for asset in &request.assets {
+        asset.validate_local().map_err(|e| e.code().to_string())?;
+    }
+    let mut job = AnalysisJob::new(
+        request.folder_id,
+        request.folder_name,
+        request.timeline_id,
+        request.timeline_name,
+        request.include_subfolders,
+        request.config,
+        request.assets,
+    );
+    job.transition(AnalysisStage::Queued)
+        .map_err(|e| e.to_string())?;
+    state.store.save_job(&job).map_err(|e| e.to_string())?;
+    state
+        .jobs
+        .lock()
+        .map_err(|_| "analysis_lock_failed")?
+        .insert(job.id, job.clone());
+    spawn_worker(app, state.inner().clone());
+    Ok(job)
+}
+
+#[tauri::command]
+pub fn list_analysis_jobs(
+    state: tauri::State<'_, AnalysisManager>,
+) -> Result<Vec<AnalysisJobSummary>, String> {
+    let mut jobs: Vec<_> = state
+        .jobs
+        .lock()
+        .map_err(|_| "analysis_lock_failed")?
+        .values()
+        .map(AnalysisJobSummary::from)
+        .collect();
+    jobs.sort_by_key(|job| std::cmp::Reverse(job.created_at));
+    Ok(jobs)
+}
+
+#[tauri::command]
+pub fn get_analysis_job(
+    state: tauri::State<'_, AnalysisManager>,
+    job_id: Uuid,
+) -> Result<AnalysisJob, String> {
+    state
+        .jobs
+        .lock()
+        .map_err(|_| "analysis_lock_failed")?
+        .get(&job_id)
+        .cloned()
+        .ok_or_else(|| "analysis_job_not_found".into())
+}
+
+#[tauri::command]
+pub async fn cancel_analysis_job(
+    state: tauri::State<'_, AnalysisManager>,
+    job_id: Uuid,
+) -> Result<(), String> {
+    let token = state
+        .cancellations
+        .lock()
+        .map_err(|_| "analysis_lock_failed")?
+        .entry(job_id)
+        .or_insert_with(|| Arc::new(AtomicBool::new(false)))
+        .clone();
+    token.store(true, Ordering::SeqCst);
+    update_job(&state, job_id, |job| {
+        job.cancel_requested = true;
+        job.updated_at = Utc::now();
+    })?;
+    crate::transcription_api::cancel_transcription().await?;
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn retry_analysis_job<R: Runtime>(
+    app: AppHandle<R>,
+    state: tauri::State<'_, AnalysisManager>,
+    job_id: Uuid,
+) -> Result<AnalysisJob, String> {
+    let job = update_job(&state, job_id, |job| {
+        if matches!(
+            job.stage,
+            AnalysisStage::Failed | AnalysisStage::Cancelled | AnalysisStage::ReadyForReview
+        ) {
+            job.stage = AnalysisStage::Queued;
+            job.progress = 0.0;
+            job.cancel_requested = false;
+            job.completed_at = None;
+            job.attempts += 1;
+            job.updated_at = Utc::now();
+        }
+    })?;
+    state
+        .cancellations
+        .lock()
+        .map_err(|_| "analysis_lock_failed")?
+        .insert(job_id, Arc::new(AtomicBool::new(false)));
+    spawn_worker(app, state.inner().clone());
+    Ok(job)
+}
+
+#[tauri::command]
+pub fn delete_analysis_job(
+    state: tauri::State<'_, AnalysisManager>,
+    job_id: Uuid,
+) -> Result<(), String> {
+    let stage = state
+        .jobs
+        .lock()
+        .map_err(|_| "analysis_lock_failed")?
+        .get(&job_id)
+        .map(|j| j.stage)
+        .ok_or("analysis_job_not_found")?;
+    if !matches!(
+        stage,
+        AnalysisStage::ReadyForReview | AnalysisStage::Failed | AnalysisStage::Cancelled
+    ) {
+        return Err("analysis_job_active".into());
+    }
+    state.store.delete_job(job_id).map_err(|e| e.to_string())?;
+    state
+        .jobs
+        .lock()
+        .map_err(|_| "analysis_lock_failed")?
+        .remove(&job_id);
+    Ok(())
+}
+
+fn spawn_worker<R: Runtime>(app: AppHandle<R>, manager: AnalysisManager) {
+    if manager
+        .worker_active
+        .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
+        .is_err()
+    {
+        return;
+    }
+    tauri::async_runtime::spawn(async move {
+        loop {
+            let next = manager.jobs.lock().ok().and_then(|jobs| {
+                jobs.values()
+                    .filter(|j| j.stage == AnalysisStage::Queued)
+                    .min_by_key(|j| j.created_at)
+                    .map(|j| j.id)
+            });
+            let Some(job_id) = next else {
+                break;
+            };
+            if let Err(error) = run_job(app.clone(), manager.clone(), job_id).await {
+                tracing::error!(job_id = %job_id, "analysis job runner failed: {}", error);
+                let _ = update_job(&manager, job_id, |job| {
+                    job.stage = AnalysisStage::Failed;
+                    job.updated_at = Utc::now();
+                    job.completed_at = Some(job.updated_at);
+                });
+            }
+        }
+        manager.worker_active.store(false, Ordering::SeqCst);
+        let has_queued = manager
+            .jobs
+            .lock()
+            .is_ok_and(|jobs| jobs.values().any(|job| job.stage == AnalysisStage::Queued));
+        if has_queued {
+            spawn_worker(app, manager);
+        }
+    });
+}
+
+pub fn resume_pending_jobs<R: Runtime>(app: AppHandle<R>, manager: AnalysisManager) {
+    spawn_worker(app, manager);
+}
+
+async fn run_job<R: Runtime>(
+    app: AppHandle<R>,
+    manager: AnalysisManager,
+    job_id: Uuid,
+) -> Result<(), String> {
+    let token = manager
+        .cancellations
+        .lock()
+        .map_err(|_| "analysis_lock_failed")?
+        .entry(job_id)
+        .or_insert_with(|| Arc::new(AtomicBool::new(false)))
+        .clone();
+    let asset_count = get_job(&manager, job_id)?.assets.len();
+    let mut succeeded = 0usize;
+    for asset_index in 0..asset_count {
+        if token.load(Ordering::SeqCst) {
+            finish_cancelled(&app, &manager, job_id)?;
+            return Ok(());
+        }
+        match run_asset(&app, &manager, job_id, asset_index, &token).await {
+            Ok(true) => succeeded += 1,
+            Ok(false) => {
+                finish_cancelled(&app, &manager, job_id)?;
+                return Ok(());
+            }
+            Err(error) => {
+                tracing::warn!(job_id = %job_id, asset_index, "asset analysis failed: {}", error);
+                update_job(&manager, job_id, |job| {
+                    let asset = &mut job.assets[asset_index];
+                    asset.stage = AnalysisStage::Failed;
+                    asset.error_code = Some(error_code(&error));
+                    asset.error_detail = Some(error.clone());
+                })?;
+                emit(
+                    &app,
+                    AnalysisEvent {
+                        job_id,
+                        asset_id: get_job(&manager, job_id)?
+                            .assets
+                            .get(asset_index)
+                            .map(|a| a.asset.id.clone()),
+                        stage: AnalysisStage::Failed,
+                        progress: 0.0,
+                        kind: EventKind::Failure,
+                        code: error_code(&error),
+                        technical_detail: Some(error),
+                    },
+                );
+            }
+        }
+        let progress = ((asset_index + 1) as f32 / asset_count as f32) * 100.0;
+        update_job(&manager, job_id, |job| job.progress = progress)?;
+    }
+    let final_stage = if succeeded > 0 {
+        AnalysisStage::ReadyForReview
+    } else {
+        AnalysisStage::Failed
+    };
+    update_job(&manager, job_id, |job| {
+        job.stage = final_stage;
+        job.progress = 100.0;
+        job.updated_at = Utc::now();
+        job.completed_at = Some(job.updated_at);
+    })?;
+    emit(
+        &app,
+        AnalysisEvent {
+            job_id,
+            asset_id: None,
+            stage: final_stage,
+            progress: 100.0,
+            kind: if succeeded > 0 {
+                EventKind::Completed
+            } else {
+                EventKind::Failure
+            },
+            code: if succeeded > 0 {
+                "analysis_job_completed"
+            } else {
+                "analysis_job_failed"
+            }
+            .into(),
+            technical_detail: None,
+        },
+    );
+    Ok(())
+}
+
+async fn run_asset<R: Runtime>(
+    app: &AppHandle<R>,
+    manager: &AnalysisManager,
+    job_id: Uuid,
+    index: usize,
+    token: &AtomicBool,
+) -> Result<bool, String> {
+    let job = get_job(manager, job_id)?;
+    let asset = job.assets[index].asset.clone();
+    let config = job.config.clone();
+    asset.validate_local().map_err(|e| e.code().to_string())?;
+    let fp = fingerprint(&asset.path, asset.duration_seconds).map_err(|e| e.to_string())?;
+    let asset_dir = manager.store.asset_dir(&fp).map_err(|e| e.to_string())?;
+    update_job(manager, job_id, |job| {
+        let current = &mut job.assets[index];
+        current.fingerprint = Some(fp.clone());
+        current.attempts += 1;
+        current.error_code = None;
+        current.error_detail = None;
+    })?;
+
+    set_stage(
+        app,
+        manager,
+        job_id,
+        index,
+        AnalysisStage::Preprocessing,
+        5.0,
+    )?;
+    let normalized = asset_dir.join("normalized.wav");
+    let preprocessing_hash = stage_input_hash(
+        &fp,
+        &serde_json::json!({"sampleRate":16000,"channels":1,"format":"pcm_s16le"}),
+        "preprocess-v1",
+        &[],
+    )
+    .map_err(|e| e.to_string())?;
+    let cached_preprocess = !config.force
+        && normalized.is_file()
+        && valid_record(
+            manager,
+            job_id,
+            index,
+            AnalysisStage::Preprocessing,
+            &preprocessing_hash,
+        )?;
+    if !cached_preprocess {
+        let started = Instant::now();
+        crate::audio_preprocess::normalize(
+            app.clone(),
+            asset.path.clone(),
+            normalized.clone(),
+            None,
+        )
+        .await?;
+        save_record(
+            manager,
+            job_id,
+            index,
+            AnalysisStage::Preprocessing,
+            preprocessing_hash,
+            hash_file(&normalized)?,
+            started.elapsed().as_millis() as u64,
+        )?;
+    }
+    update_job(manager, job_id, |job| {
+        job.assets[index].results.normalized_audio = Some(normalized.clone())
+    })?;
+    if token.load(Ordering::SeqCst) {
+        return Ok(false);
+    }
+
+    set_stage(
+        app,
+        manager,
+        job_id,
+        index,
+        AnalysisStage::Transcribing,
+        25.0,
+    )?;
+    let dependency = get_record(manager, job_id, index, AnalysisStage::Preprocessing)?;
+    let transcription_hash = stage_input_hash(&fp, &serde_json::json!({"model":config.model,"language":config.language,"gpu":config.enable_gpu,"diarize":config.enable_diarization}), "transcription-adapter-v1", &[&dependency]).map_err(|e| e.to_string())?;
+    let transcript = if !config.force
+        && asset_dir.join("transcript.json").is_file()
+        && valid_record(
+            manager,
+            job_id,
+            index,
+            AnalysisStage::Transcribing,
+            &transcription_hash,
+        )? {
+        manager
+            .store
+            .load_artifact(&fp, "transcript")
+            .map_err(|e| e.to_string())?
+    } else {
+        let started = Instant::now();
+        let raw = crate::transcription_api::transcribe_audio(
+            app.clone(),
+            FrontendTranscribeOptions {
+                audio_path: normalized.to_string_lossy().into_owned(),
+                offset: Some(0.0),
+                model: config.model.clone(),
+                lang: config.language.clone(),
+                translate: Some(false),
+                target_language: None,
+                enable_dtw: Some(false),
+                enable_gpu: Some(config.enable_gpu),
+                enable_diarize: Some(config.enable_diarization),
+                enable_forced_alignment: Some(false),
+                max_speakers: None,
+                density: None,
+                max_lines: None,
+                custom_max_chars_per_line: None,
+                text_case: None,
+                remove_punctuation: None,
+                censored_words: None,
+                custom_prompt: None,
+                asr_model_path: None,
+                vad_model_path: None,
+                diarize_segment_path: None,
+                diarize_embedding_path: None,
+                aligner_model_dir: None,
+            },
+        )
+        .await?;
+        let converted = convert_transcript(raw);
+        manager
+            .store
+            .save_artifact(&fp, "transcript", &converted)
+            .map_err(|e| e.to_string())?;
+        save_record(
+            manager,
+            job_id,
+            index,
+            AnalysisStage::Transcribing,
+            transcription_hash,
+            hash_json(&converted)?,
+            started.elapsed().as_millis() as u64,
+        )?;
+        converted
+    };
+    update_job(manager, job_id, |job| {
+        job.assets[index].results.transcript = Some(transcript.clone())
+    })?;
+    if token.load(Ordering::SeqCst) {
+        return Ok(false);
+    }
+
+    set_stage(
+        app,
+        manager,
+        job_id,
+        index,
+        AnalysisStage::ShotDetection,
+        50.0,
+    )?;
+    let transcript_record = get_record(manager, job_id, index, AnalysisStage::Transcribing)?;
+    let shots_hash = stage_input_hash(
+        &fp,
+        &serde_json::json!({"threshold":config.shot_threshold}),
+        "ffmpeg-scene-v1",
+        &[],
+    )
+    .map_err(|e| e.to_string())?;
+    let shots = if !config.force
+        && asset_dir.join("shots.json").is_file()
+        && valid_record(
+            manager,
+            job_id,
+            index,
+            AnalysisStage::ShotDetection,
+            &shots_hash,
+        )? {
+        manager
+            .store
+            .load_artifact(&fp, "shots")
+            .map_err(|e| e.to_string())?
+    } else {
+        let started = Instant::now();
+        let filter = format!(
+            "select=gt(scene\\,{:.6}),metadata=print",
+            config.shot_threshold
+        );
+        let args = vec![
+            "-nostdin".into(),
+            "-hide_banner".into(),
+            "-i".into(),
+            asset.path.to_string_lossy().into_owned(),
+            "-vf".into(),
+            filter,
+            "-an".into(),
+            "-f".into(),
+            "null".into(),
+            "-".into(),
+        ];
+        let (success, _, _, stderr) = crate::audio_preprocess::run_ffmpeg(app, &args)
+            .await
+            .map_err(|e| e.to_string())?;
+        if !success {
+            return Err(format!(
+                "analysis_shot_detection_failed: {}",
+                String::from_utf8_lossy(&stderr)
+            ));
+        }
+        let result = parse_ffmpeg_scene_scores(&String::from_utf8_lossy(&stderr));
+        manager
+            .store
+            .save_artifact(&fp, "shots", &result)
+            .map_err(|e| e.to_string())?;
+        save_record(
+            manager,
+            job_id,
+            index,
+            AnalysisStage::ShotDetection,
+            shots_hash,
+            hash_json(&result)?,
+            started.elapsed().as_millis() as u64,
+        )?;
+        result
+    };
+    update_job(manager, job_id, |job| {
+        job.assets[index].results.shots = Some(shots.clone())
+    })?;
+    if token.load(Ordering::SeqCst) {
+        return Ok(false);
+    }
+
+    set_stage(
+        app,
+        manager,
+        job_id,
+        index,
+        AnalysisStage::AudioAnalysis,
+        70.0,
+    )?;
+    let preprocess_record = get_record(manager, job_id, index, AnalysisStage::Preprocessing)?;
+    let audio_hash = stage_input_hash(&fp, &serde_json::json!({"windowMs":config.audio_window_ms,"silenceDb":config.silence_threshold_db,"minimumSilenceMs":config.minimum_silence_ms}), "audio-features-v1", &[&preprocess_record]).map_err(|e| e.to_string())?;
+    let audio = if !config.force
+        && asset_dir.join("audio.json").is_file()
+        && valid_record(
+            manager,
+            job_id,
+            index,
+            AnalysisStage::AudioAnalysis,
+            &audio_hash,
+        )? {
+        manager
+            .store
+            .load_artifact(&fp, "audio")
+            .map_err(|e| e.to_string())?
+    } else {
+        let started = Instant::now();
+        let args = vec![
+            "-nostdin".into(),
+            "-hide_banner".into(),
+            "-loglevel".into(),
+            "error".into(),
+            "-i".into(),
+            normalized.to_string_lossy().into_owned(),
+            "-f".into(),
+            "f32le".into(),
+            "-ac".into(),
+            "1".into(),
+            "-ar".into(),
+            "16000".into(),
+            "-".into(),
+        ];
+        let (success, _, stdout, stderr) = crate::audio_preprocess::run_ffmpeg(app, &args)
+            .await
+            .map_err(|e| e.to_string())?;
+        if !success {
+            return Err(format!(
+                "analysis_audio_decode_failed: {}",
+                String::from_utf8_lossy(&stderr)
+            ));
+        }
+        let samples: Vec<f32> = stdout
+            .chunks_exact(4)
+            .map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]]))
+            .collect();
+        let result = analyze_pcm(
+            &samples,
+            16000,
+            config.audio_window_ms,
+            config.silence_threshold_db,
+            config.minimum_silence_ms,
+        );
+        manager
+            .store
+            .save_artifact(&fp, "audio", &result)
+            .map_err(|e| e.to_string())?;
+        save_record(
+            manager,
+            job_id,
+            index,
+            AnalysisStage::AudioAnalysis,
+            audio_hash,
+            hash_json(&result)?,
+            started.elapsed().as_millis() as u64,
+        )?;
+        result
+    };
+    update_job(manager, job_id, |job| {
+        job.assets[index].results.audio = Some(audio.clone())
+    })?;
+    if token.load(Ordering::SeqCst) {
+        return Ok(false);
+    }
+
+    set_stage(
+        app,
+        manager,
+        job_id,
+        index,
+        AnalysisStage::SemanticSegmentation,
+        90.0,
+    )?;
+    let audio_record = get_record(manager, job_id, index, AnalysisStage::AudioAnalysis)?;
+    let shot_record = get_record(manager, job_id, index, AnalysisStage::ShotDetection)?;
+    let semantic_hash = stage_input_hash(&fp, &serde_json::json!({"minimum":config.minimum_segment_seconds,"maximum":config.maximum_segment_seconds,"marginMs":config.segment_margin_ms}), "semantic-v1", &[&transcript_record, &shot_record, &audio_record]).map_err(|e| e.to_string())?;
+    let segments = if !config.force
+        && asset_dir.join("segments.json").is_file()
+        && valid_record(
+            manager,
+            job_id,
+            index,
+            AnalysisStage::SemanticSegmentation,
+            &semantic_hash,
+        )? {
+        manager
+            .store
+            .load_artifact(&fp, "segments")
+            .map_err(|e| e.to_string())?
+    } else {
+        let started = Instant::now();
+        let result =
+            semantic_segments(&transcript, &shots, &audio, &config, asset.duration_seconds);
+        manager
+            .store
+            .save_artifact(&fp, "segments", &result)
+            .map_err(|e| e.to_string())?;
+        save_record(
+            manager,
+            job_id,
+            index,
+            AnalysisStage::SemanticSegmentation,
+            semantic_hash,
+            hash_json(&result)?,
+            started.elapsed().as_millis() as u64,
+        )?;
+        result
+    };
+    update_job(manager, job_id, |job| {
+        let current = &mut job.assets[index];
+        current.results.segments = Some(segments);
+        current.stage = AnalysisStage::ReadyForReview;
+        current.progress = 100.0;
+    })?;
+    emit(
+        app,
+        AnalysisEvent {
+            job_id,
+            asset_id: Some(asset.id),
+            stage: AnalysisStage::ReadyForReview,
+            progress: 100.0,
+            kind: EventKind::Completed,
+            code: "analysis_asset_completed".into(),
+            technical_detail: None,
+        },
+    );
+    Ok(true)
+}
+
+fn set_stage<R: Runtime>(
+    app: &AppHandle<R>,
+    manager: &AnalysisManager,
+    job_id: Uuid,
+    index: usize,
+    stage: AnalysisStage,
+    progress: f32,
+) -> Result<(), String> {
+    let job = update_job(manager, job_id, |job| {
+        job.stage = stage;
+        job.updated_at = Utc::now();
+        let asset = &mut job.assets[index];
+        asset.stage = stage;
+        asset.progress = progress;
+    })?;
+    emit(
+        app,
+        AnalysisEvent {
+            job_id,
+            asset_id: job.assets.get(index).map(|a| a.asset.id.clone()),
+            stage,
+            progress,
+            kind: EventKind::Transition,
+            code: stage_code(stage).into(),
+            technical_detail: None,
+        },
+    );
+    Ok(())
+}
+
+fn stage_code(stage: AnalysisStage) -> &'static str {
+    match stage {
+        AnalysisStage::Discovered => "analysis_stage_discovered",
+        AnalysisStage::Queued => "analysis_stage_queued",
+        AnalysisStage::Preprocessing => "analysis_stage_preprocessing",
+        AnalysisStage::Transcribing => "analysis_stage_transcribing",
+        AnalysisStage::ShotDetection => "analysis_stage_shot_detection",
+        AnalysisStage::AudioAnalysis => "analysis_stage_audio_analysis",
+        AnalysisStage::SemanticSegmentation => "analysis_stage_semantic_segmentation",
+        AnalysisStage::ReadyForReview => "analysis_stage_ready",
+        AnalysisStage::Failed => "analysis_stage_failed",
+        AnalysisStage::Cancelled => "analysis_stage_cancelled",
+    }
+}
+
+fn finish_cancelled<R: Runtime>(
+    app: &AppHandle<R>,
+    manager: &AnalysisManager,
+    job_id: Uuid,
+) -> Result<(), String> {
+    update_job(manager, job_id, |job| {
+        job.stage = AnalysisStage::Cancelled;
+        job.cancel_requested = false;
+        job.updated_at = Utc::now();
+        job.completed_at = Some(job.updated_at);
+    })?;
+    emit(
+        app,
+        AnalysisEvent {
+            job_id,
+            asset_id: None,
+            stage: AnalysisStage::Cancelled,
+            progress: 0.0,
+            kind: EventKind::Cancelled,
+            code: "analysis_job_cancelled".into(),
+            technical_detail: None,
+        },
+    );
+    Ok(())
+}
+
+fn get_job(manager: &AnalysisManager, id: Uuid) -> Result<AnalysisJob, String> {
+    manager
+        .jobs
+        .lock()
+        .map_err(|_| "analysis_lock_failed")?
+        .get(&id)
+        .cloned()
+        .ok_or_else(|| "analysis_job_not_found".into())
+}
+fn update_job(
+    manager: &AnalysisManager,
+    id: Uuid,
+    mutate: impl FnOnce(&mut AnalysisJob),
+) -> Result<AnalysisJob, String> {
+    let snapshot = {
+        let mut jobs = manager.jobs.lock().map_err(|_| "analysis_lock_failed")?;
+        let job = jobs.get_mut(&id).ok_or("analysis_job_not_found")?;
+        mutate(job);
+        job.updated_at = Utc::now();
+        job.clone()
+    };
+    manager
+        .store
+        .save_job(&snapshot)
+        .map_err(|e| e.to_string())?;
+    Ok(snapshot)
+}
+fn valid_record(
+    manager: &AnalysisManager,
+    id: Uuid,
+    index: usize,
+    stage: AnalysisStage,
+    input_hash: &str,
+) -> Result<bool, String> {
+    Ok(get_job(manager, id)?
+        .assets
+        .get(index)
+        .and_then(|a| a.stages.get(&stage))
+        .is_some_and(|r| r.analyzer_version == ANALYZER_VERSION && r.input_hash == input_hash))
+}
+fn get_record(
+    manager: &AnalysisManager,
+    id: Uuid,
+    index: usize,
+    stage: AnalysisStage,
+) -> Result<StageRecord, String> {
+    get_job(manager, id)?
+        .assets
+        .get(index)
+        .and_then(|a| a.stages.get(&stage))
+        .cloned()
+        .ok_or_else(|| "analysis_stage_record_missing".into())
+}
+fn save_record(
+    manager: &AnalysisManager,
+    id: Uuid,
+    index: usize,
+    stage: AnalysisStage,
+    input_hash: String,
+    output_hash: String,
+    duration_ms: u64,
+) -> Result<(), String> {
+    update_job(manager, id, |job| {
+        job.assets[index].stages.insert(
+            stage,
+            StageRecord {
+                analyzer_version: ANALYZER_VERSION.into(),
+                input_hash,
+                output_hash,
+                completed_at: Utc::now(),
+                duration_ms,
+                warnings: vec![],
+            },
+        );
+    })?;
+    Ok(())
+}
+fn hash_json<T: Serialize>(value: &T) -> Result<String, String> {
+    let bytes = serde_json::to_vec(value).map_err(|e| e.to_string())?;
+    Ok(format!("{:x}", Sha256::digest(bytes)))
+}
+fn hash_file(path: &PathBuf) -> Result<String, String> {
+    let bytes = std::fs::read(path).map_err(|e| e.to_string())?;
+    Ok(format!("{:x}", Sha256::digest(bytes)))
+}
+fn error_code(error: &str) -> String {
+    let candidate = error
+        .split([':', '\n'])
+        .next()
+        .unwrap_or("analysis_unknown_error")
+        .trim();
+    if candidate.starts_with("analysis_") {
+        candidate.to_string()
+    } else {
+        "analysis_unknown_error".to_string()
+    }
+}
+fn convert_transcript(raw: crate::transcript_types::Transcript) -> TranscriptResult {
+    TranscriptResult {
+        language: Some(raw.language),
+        spans: raw
+            .original_segments
+            .into_iter()
+            .map(|span| {
+                let speaker = span.speaker_id.clone();
+                TranscriptSpan {
+                    text: span.text,
+                    start: span.start,
+                    end: span.end,
+                    speaker: speaker.clone(),
+                    words: span
+                        .words
+                        .unwrap_or_default()
+                        .into_iter()
+                        .map(|word| TranscriptWord {
+                            text: word.word,
+                            start: word.start,
+                            end: word.end,
+                            probability: word.probability,
+                            speaker: speaker.clone(),
+                        })
+                        .collect(),
+                }
+            })
+            .collect(),
+    }
+}
+fn emit<R: Runtime>(app: &AppHandle<R>, event: AnalysisEvent) {
+    let _ = app.emit("analysis-job-event", event);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn error_codes_do_not_expose_details() {
+        assert_eq!(
+            error_code("analysis_audio_decode_failed: C:\\secret\\clip.wav"),
+            "analysis_audio_decode_failed"
+        );
+        assert_eq!(
+            error_code("I/O error: C:\\secret\\clip.wav"),
+            "analysis_unknown_error"
+        );
+    }
+
+    #[test]
+    fn transcription_adapter_preserves_original_timing_probability_and_speaker() {
+        let raw = crate::transcript_types::Transcript {
+            processing_time_sec: 1,
+            language: "es".into(),
+            segments: vec![],
+            original_segments: vec![crate::transcript_types::Segment {
+                start: 12.0,
+                end: 13.5,
+                text: "Hola".into(),
+                speaker_id: Some("speaker-1".into()),
+                words: Some(vec![crate::transcript_types::WordTimestamp {
+                    word: "Hola".into(),
+                    start: 12.1,
+                    end: 13.2,
+                    probability: Some(0.98),
+                }]),
+            }],
+            speakers: vec![],
+        };
+        let converted = convert_transcript(raw);
+        assert_eq!(converted.language.as_deref(), Some("es"));
+        assert_eq!(converted.spans[0].start, 12.0);
+        assert_eq!(converted.spans[0].words[0].probability, Some(0.98));
+        assert_eq!(
+            converted.spans[0].words[0].speaker.as_deref(),
+            Some("speaker-1")
+        );
+    }
+}

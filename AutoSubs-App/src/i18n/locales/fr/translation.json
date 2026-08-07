@@ -6,6 +6,12 @@
     "path": "Chemin", "duration": "Durée", "frameRate": "Fréquence d’images", "resolution": "Résolution", "codec": "Codec", "startTimecode": "Timecode de début", "markers": "Marqueurs", "selectFile": "Sélectionnez un fichier pour afficher ses métadonnées.", "selectionValid": "La sélection est prête", "selectionInvalid": "La sélection nécessite votre attention", "eligibleCount": "{{eligible}} éléments sur {{total}} sont éligibles", "selectSourceAndTimeline": "Sélectionnez un dossier source et une timeline cible.",
     "validation": { "folder_not_found": "Le dossier source n’existe plus.", "timeline_not_found": "La timeline cible n’existe plus.", "folder_empty": "Le dossier sélectionné est vide.", "no_eligible_media": "Aucune vidéo ou piste audio en ligne trouvée.", "contains_offline_media": "Les médias hors ligne seront ignorés.", "no_unlocked_video_track": "La timeline ne contient aucune piste vidéo déverrouillée." }
   },
+  "analysis": {
+    "analyzeFolder": "Analyser le dossier", "jobStatus": "Analyse", "cancel": "Annuler", "resume": "Reprendre", "forceReanalysis": "Analyser à nouveau", "delete": "Supprimer",
+    "stages": { "DISCOVERED": "Détecté", "QUEUED": "En attente", "PREPROCESSING": "Prétraitement", "TRANSCRIBING": "Transcription", "SHOT_DETECTION": "Détection des plans", "AUDIO_ANALYSIS": "Analyse audio", "SEMANTIC_SEGMENTATION": "Création des segments sémantiques", "READY_FOR_REVIEW": "Prêt à réviser", "FAILED": "Échec", "CANCELLED": "Annulé" },
+    "summary": { "transcript": "Blocs transcrits", "shots": "Plans", "audio": "Fenêtres audio", "segments": "Segments" },
+    "codes": { "analysis_asset_offline": "Le média est hors ligne.", "analysis_asset_incompatible": "Le type de média est incompatible.", "analysis_asset_missing_path": "Le média n’a pas de chemin local.", "analysis_asset_not_found": "Le fichier local est introuvable.", "analysis_shot_detection_failed": "La détection des plans a échoué.", "analysis_audio_decode_failed": "L’analyse audio a échoué.", "analysis_unknown_error": "L’analyse a échoué." }
+  },
   "settings": {
     "title": "Paramètres",
     "description": "Configurez vos préférences et options AutoSubs.",

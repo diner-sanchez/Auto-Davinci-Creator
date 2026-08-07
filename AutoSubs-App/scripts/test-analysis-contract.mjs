@@ -1,0 +1,33 @@
+import fs from 'node:fs'
+import path from 'node:path'
+import process from 'node:process'
+
+const root = process.cwd()
+const main = fs.readFileSync(path.join(root, 'src-tauri/src/main.rs'), 'utf8')
+const backend = fs.readFileSync(path.join(root, 'src-tauri/src/analysis_jobs.rs'), 'utf8')
+const frontend = fs.readFileSync(path.join(root, 'src/api/analysis-api.ts'), 'utf8')
+const commands = [
+  'start_analysis_job', 'list_analysis_jobs', 'get_analysis_job',
+  'cancel_analysis_job', 'retry_analysis_job', 'delete_analysis_job',
+]
+
+for (const command of commands) {
+  if (!main.includes(`analysis_jobs::${command}`)) throw new Error(`Tauri command not registered: ${command}`)
+  if (!backend.includes(`fn ${command}`)) throw new Error(`Backend command missing: ${command}`)
+}
+if (!backend.includes('"analysis-job-event"')) throw new Error('Analysis event is not emitted')
+if (frontend.includes('127.0.0.1:56002')) throw new Error('Analysis frontend must not call the Lua server')
+
+const localesDir = path.join(root, 'src/i18n/locales')
+const locales = fs.readdirSync(localesDir).filter((name) => fs.existsSync(path.join(localesDir, name, 'translation.json')))
+if (locales.length !== 8) throw new Error(`Expected 8 locales, found ${locales.length}`)
+const canonical = JSON.parse(fs.readFileSync(path.join(localesDir, 'en/translation.json'), 'utf8')).analysis
+const shape = (value, prefix = '') => Object.entries(value).flatMap(([key, item]) =>
+  item && typeof item === 'object' ? shape(item, `${prefix}${key}.`) : [`${prefix}${key}`]).sort()
+const expected = shape(canonical)
+for (const locale of locales) {
+  const value = JSON.parse(fs.readFileSync(path.join(localesDir, locale, 'translation.json'), 'utf8')).analysis
+  if (JSON.stringify(shape(value)) !== JSON.stringify(expected)) throw new Error(`Analysis translations differ in ${locale}`)
+}
+
+console.log(`Analysis contract OK: ${commands.length} commands, one event, ${locales.length} locales.`)

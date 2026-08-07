@@ -6,6 +6,12 @@
     "path": "Path", "duration": "Duration", "frameRate": "Frame rate", "resolution": "Resolution", "codec": "Codec", "startTimecode": "Start timecode", "markers": "Markers", "selectFile": "Select a file to inspect its metadata.", "selectionValid": "Selection is ready", "selectionInvalid": "Selection needs attention", "eligibleCount": "{{eligible}} of {{total}} items are eligible", "selectSourceAndTimeline": "Select a source folder and target timeline.",
     "validation": { "folder_not_found": "The source folder no longer exists.", "timeline_not_found": "The target timeline no longer exists.", "folder_empty": "The selected folder is empty.", "no_eligible_media": "No online video or audio was found.", "contains_offline_media": "Offline media will be skipped.", "no_unlocked_video_track": "The timeline has no unlocked video track." }
   },
+  "analysis": {
+    "analyzeFolder": "Analyze folder", "jobStatus": "Analysis", "cancel": "Cancel", "resume": "Resume", "forceReanalysis": "Analyze again", "delete": "Delete",
+    "stages": { "DISCOVERED": "Discovered", "QUEUED": "Queued", "PREPROCESSING": "Preprocessing", "TRANSCRIBING": "Transcribing", "SHOT_DETECTION": "Detecting shots", "AUDIO_ANALYSIS": "Analyzing audio", "SEMANTIC_SEGMENTATION": "Creating semantic segments", "READY_FOR_REVIEW": "Ready for review", "FAILED": "Failed", "CANCELLED": "Cancelled" },
+    "summary": { "transcript": "Transcript spans", "shots": "Shots", "audio": "Audio windows", "segments": "Segments" },
+    "codes": { "analysis_asset_offline": "The media is offline.", "analysis_asset_incompatible": "The media type is not compatible.", "analysis_asset_missing_path": "The media has no local path.", "analysis_asset_not_found": "The local file was not found.", "analysis_shot_detection_failed": "Shot detection failed.", "analysis_audio_decode_failed": "Audio analysis failed.", "analysis_unknown_error": "Analysis failed." }
+  },
   "settings": {
     "title": "Settings",
     "description": "Configure your AutoSubs preferences and options.",

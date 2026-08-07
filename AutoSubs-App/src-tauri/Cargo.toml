@@ -1,6 +1,7 @@
 [workspace]
 members = [
   ".",
+  "crates/analysis-engine",
   "crates/diarize",
   "crates/transcription-engine",
 ]
@@ -49,11 +50,14 @@ tokio = { version = "1", features = ["full"] }
 
 # Transcription engine
 transcription-engine = { path = "crates/transcription-engine", default-features = false }
+analysis-engine = { path = "crates/analysis-engine" }
 
 # Core utilities
 eyre = "0.6"
 tempfile = "3.9.0"
 chrono = "0.4.38"
+sha2 = "0.10"
+uuid = { version = "1", features = ["serde", "v4"] }
 which = "6.0"
 dirs = "5.0"
 once_cell = "1.19.0"

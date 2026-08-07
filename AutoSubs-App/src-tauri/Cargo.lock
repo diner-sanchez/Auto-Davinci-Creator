@@ -33,6 +33,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "analysis-engine"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "serde",
+ "serde_json",
+ "sha2",
+ "thiserror 2.0.18",
+ "uuid",
+ "windows-sys 0.59.0",
+]
+
+[[package]]
 name = "android_system_properties"
 version = "0.1.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -247,6 +260,7 @@ checksum = "c08606f8c3cbf4ce6ec8e28fb0014a2c086708fe954eaa885384a6165172e7e8"
 name = "autosubs"
 version = "3.8.0"
 dependencies = [
+ "analysis-engine",
  "chrono",
  "dirs 5.0.1",
  "eyre",
@@ -254,6 +268,7 @@ dependencies = [
  "reqwest 0.11.27",
  "serde",
  "serde_json",
+ "sha2",
  "tauri",
  "tauri-build",
  "tauri-plugin-clipboard-manager",
@@ -272,6 +287,7 @@ dependencies = [
  "tracing-appender",
  "tracing-subscriber",
  "transcription-engine",
+ "uuid",
  "which 6.0.3",
  "winreg 0.55.0",
 ]

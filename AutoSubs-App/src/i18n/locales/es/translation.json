@@ -6,6 +6,12 @@
     "path": "Ruta", "duration": "Duración", "frameRate": "Fotogramas por segundo", "resolution": "Resolución", "codec": "Códec", "startTimecode": "Código de tiempo inicial", "markers": "Marcadores", "selectFile": "Selecciona un archivo para ver sus metadatos.", "selectionValid": "La selección está lista", "selectionInvalid": "La selección requiere atención", "eligibleCount": "{{eligible}} de {{total}} elementos son elegibles", "selectSourceAndTimeline": "Selecciona una carpeta de origen y un timeline de destino.",
     "validation": { "folder_not_found": "La carpeta de origen ya no existe.", "timeline_not_found": "El timeline de destino ya no existe.", "folder_empty": "La carpeta seleccionada está vacía.", "no_eligible_media": "No se encontró video o audio conectado.", "contains_offline_media": "Los medios sin conexión se omitirán.", "no_unlocked_video_track": "El timeline no tiene pistas de video desbloqueadas." }
   },
+  "analysis": {
+    "analyzeFolder": "Analizar carpeta", "jobStatus": "Análisis", "cancel": "Cancelar", "resume": "Reanudar", "forceReanalysis": "Analizar de nuevo", "delete": "Eliminar",
+    "stages": { "DISCOVERED": "Descubierto", "QUEUED": "En cola", "PREPROCESSING": "Preprocesando", "TRANSCRIBING": "Transcribiendo", "SHOT_DETECTION": "Detectando planos", "AUDIO_ANALYSIS": "Analizando audio", "SEMANTIC_SEGMENTATION": "Creando segmentos semánticos", "READY_FOR_REVIEW": "Listo para revisar", "FAILED": "Fallido", "CANCELLED": "Cancelado" },
+    "summary": { "transcript": "Bloques de transcripción", "shots": "Planos", "audio": "Ventanas de audio", "segments": "Segmentos" },
+    "codes": { "analysis_asset_offline": "El medio está offline.", "analysis_asset_incompatible": "El tipo de medio no es compatible.", "analysis_asset_missing_path": "El medio no tiene ruta local.", "analysis_asset_not_found": "No se encontró el archivo local.", "analysis_shot_detection_failed": "Falló la detección de planos.", "analysis_audio_decode_failed": "Falló el análisis de audio.", "analysis_unknown_error": "Falló el análisis." }
+  },
   "settings": {
     "title": "Ajustes",
     "description": "Configura tus preferencias y opciones de AutoSubs.",

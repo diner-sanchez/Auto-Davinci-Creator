@@ -6,6 +6,12 @@
     "path": "パス", "duration": "長さ", "frameRate": "フレームレート", "resolution": "解像度", "codec": "コーデック", "startTimecode": "開始タイムコード", "markers": "マーカー", "selectFile": "メタデータを表示するファイルを選択してください。", "selectionValid": "選択の準備ができました", "selectionInvalid": "選択内容を確認してください", "eligibleCount": "{{total}}項目中{{eligible}}項目が対象です", "selectSourceAndTimeline": "ソースフォルダーと対象タイムラインを選択してください。",
     "validation": { "folder_not_found": "ソースフォルダーが存在しません。", "timeline_not_found": "対象タイムラインが存在しません。", "folder_empty": "選択したフォルダーは空です。", "no_eligible_media": "オンラインの動画または音声がありません。", "contains_offline_media": "オフラインメディアはスキップされます。", "no_unlocked_video_track": "ロック解除されたビデオトラックがありません。" }
   },
+  "analysis": {
+    "analyzeFolder": "フォルダーを分析", "jobStatus": "分析", "cancel": "キャンセル", "resume": "再開", "forceReanalysis": "再分析", "delete": "削除",
+    "stages": { "DISCOVERED": "検出済み", "QUEUED": "待機中", "PREPROCESSING": "前処理中", "TRANSCRIBING": "文字起こし中", "SHOT_DETECTION": "ショット検出中", "AUDIO_ANALYSIS": "音声分析中", "SEMANTIC_SEGMENTATION": "意味セグメント作成中", "READY_FOR_REVIEW": "レビュー準備完了", "FAILED": "失敗", "CANCELLED": "キャンセル済み" },
+    "summary": { "transcript": "文字起こし区間", "shots": "ショット", "audio": "音声ウィンドウ", "segments": "セグメント" },
+    "codes": { "analysis_asset_offline": "メディアはオフラインです。", "analysis_asset_incompatible": "メディア形式に対応していません。", "analysis_asset_missing_path": "ローカルパスがありません。", "analysis_asset_not_found": "ローカルファイルが見つかりません。", "analysis_shot_detection_failed": "ショット検出に失敗しました。", "analysis_audio_decode_failed": "音声分析に失敗しました。", "analysis_unknown_error": "分析に失敗しました。" }
+  },
   "actionBar": {
     "source": "ソース",
     "options": "オプション",

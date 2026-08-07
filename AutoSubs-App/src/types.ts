@@ -143,6 +143,102 @@ export interface ExplorerValidation {
     totalCount: number;
 }
 
+export type AnalysisStage =
+    | 'DISCOVERED' | 'QUEUED' | 'PREPROCESSING' | 'TRANSCRIBING'
+    | 'SHOT_DETECTION' | 'AUDIO_ANALYSIS' | 'SEMANTIC_SEGMENTATION'
+    | 'READY_FOR_REVIEW' | 'FAILED' | 'CANCELLED';
+
+export interface AnalysisConfig {
+    model: string;
+    language?: string;
+    enableGpu: boolean;
+    enableDiarization: boolean;
+    shotThreshold: number;
+    audioWindowMs: number;
+    silenceThresholdDb: number;
+    minimumSilenceMs: number;
+    minimumSegmentSeconds: number;
+    maximumSegmentSeconds: number;
+    segmentMarginMs: number;
+    force: boolean;
+}
+
+export interface AnalysisAssetSnapshot {
+    id: string;
+    resolveId: string;
+    name: string;
+    path: string;
+    folderId: string;
+    folderPath: string;
+    kind: MediaPoolItemKind;
+    online: boolean;
+    durationSeconds: number;
+    frameRate?: number;
+    properties: Record<string, unknown>;
+}
+
+export interface SemanticSegment {
+    start: number;
+    end: number;
+    text: string;
+    reasons: string[];
+}
+
+export interface AssetAnalysis {
+    asset: AnalysisAssetSnapshot;
+    stage: AnalysisStage;
+    progress: number;
+    errorCode?: string;
+    errorDetail?: string;
+    results: {
+        transcript?: { language?: string; spans: Array<{ text: string; start: number; end: number }> };
+        shots?: Array<{ time: number; score: number }>;
+        audio?: { windows: unknown[]; silences: Array<{ start: number; end: number }> };
+        segments?: SemanticSegment[];
+    };
+}
+
+export interface AnalysisJob {
+    id: string;
+    folderId: string;
+    folderName: string;
+    timelineId: string;
+    timelineName: string;
+    includeSubfolders: boolean;
+    config: AnalysisConfig;
+    stage: AnalysisStage;
+    progress: number;
+    attempts: number;
+    cancelRequested: boolean;
+    assets: AssetAnalysis[];
+    createdAt: string;
+    updatedAt: string;
+    completedAt?: string;
+}
+
+export interface AnalysisJobSummary {
+    id: string;
+    folderName: string;
+    timelineName: string;
+    stage: AnalysisStage;
+    progress: number;
+    assetCount: number;
+    readyAssetCount: number;
+    failedAssetCount: number;
+    createdAt: string;
+    updatedAt: string;
+}
+
+export interface AnalysisJobEvent {
+    jobId: string;
+    assetId?: string;
+    stage: AnalysisStage;
+    progress: number;
+    kind: 'transition' | 'progress' | 'warning' | 'failure' | 'completed' | 'cancelled';
+    code: string;
+    technicalDetail?: string;
+}
+
 // Subtitle Interfaces
 export interface Word {
     word: string;
