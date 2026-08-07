@@ -8,8 +8,9 @@
   },
   "analysis": {
     "analyzeFolder": "폴더 분석", "jobStatus": "분석", "cancel": "취소", "resume": "재개", "forceReanalysis": "다시 분석", "delete": "삭제",
-    "stages": { "DISCOVERED": "검색됨", "QUEUED": "대기 중", "PREPROCESSING": "전처리 중", "TRANSCRIBING": "전사 중", "SHOT_DETECTION": "숏 감지 중", "AUDIO_ANALYSIS": "오디오 분석 중", "SEMANTIC_SEGMENTATION": "의미 구간 생성 중", "READY_FOR_REVIEW": "검토 준비 완료", "FAILED": "실패", "CANCELLED": "취소됨" },
+    "stages": { "DISCOVERED": "검색됨", "QUEUED": "대기 중", "PREPROCESSING": "전처리 중", "TRANSCRIBING": "전사 중", "SHOT_DETECTION": "숏 감지 중", "AUDIO_ANALYSIS": "오디오 분석 중", "SEMANTIC_SEGMENTATION": "의미 구간 생성 중", "HIGHLIGHT_SCORING": "하이라이트 점수 계산 중", "READY_FOR_REVIEW": "검토 준비 완료", "FAILED": "실패", "CANCELLED": "취소됨" },
     "summary": { "transcript": "전사 구간", "shots": "숏", "audio": "오디오 창", "segments": "구간" },
+    "highlights": { "title": "하이라이트 후보", "empty": "최소 점수에 도달한 후보가 없습니다.", "rescore": "가중치 적용", "approve": "승인", "reject": "거부", "reset": "초기화", "scoreBreakdown": "텍스트 {{text}} · 오디오 {{audio}} · 품질 {{quality}}", "weights": { "text": "텍스트", "audio": "오디오", "quality": "품질", "penalties": "감점" }, "codes": { "highlight_reason_complete_idea": "완결된 내용", "highlight_reason_concrete_detail": "구체적 정보", "highlight_reason_call_to_action": "행동 촉구", "highlight_reason_strong_audio": "강한 오디오", "highlight_reason_clear_speech": "명료한 음성", "highlight_reason_natural_boundary": "자연스러운 경계", "highlight_penalty_too_short": "너무 짧음", "highlight_penalty_too_long": "너무 김", "highlight_penalty_incomplete": "불완전한 발언", "highlight_penalty_low_confidence": "낮은 신뢰도", "highlight_penalty_long_silence": "긴 무음", "highlight_penalty_clipping": "오디오 클리핑" } },
     "codes": { "analysis_asset_offline": "미디어가 오프라인입니다.", "analysis_asset_incompatible": "호환되지 않는 미디어 형식입니다.", "analysis_asset_missing_path": "로컬 경로가 없습니다.", "analysis_asset_not_found": "로컬 파일을 찾을 수 없습니다.", "analysis_shot_detection_failed": "숏 감지에 실패했습니다.", "analysis_audio_decode_failed": "오디오 분석에 실패했습니다.", "analysis_unknown_error": "분석에 실패했습니다." }
   },
   "actionBar": {

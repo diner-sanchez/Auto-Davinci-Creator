@@ -264,6 +264,7 @@ dependencies = [
  "chrono",
  "dirs 5.0.1",
  "eyre",
+ "highlight-engine",
  "once_cell",
  "reqwest 0.11.27",
  "serde",
@@ -2033,6 +2034,14 @@ dependencies = [
  "tokio",
  "ureq",
  "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "highlight-engine"
+version = "0.1.0"
+dependencies = [
+ "analysis-engine",
+ "sha2",
 ]
 
 [[package]]

@@ -2,6 +2,7 @@
 members = [
   ".",
   "crates/analysis-engine",
+  "crates/highlight-engine",
   "crates/diarize",
   "crates/transcription-engine",
 ]
@@ -51,6 +52,7 @@ tokio = { version = "1", features = ["full"] }
 # Transcription engine
 transcription-engine = { path = "crates/transcription-engine", default-features = false }
 analysis-engine = { path = "crates/analysis-engine" }
+highlight-engine = { path = "crates/highlight-engine" }
 
 # Core utilities
 eyre = "0.6"

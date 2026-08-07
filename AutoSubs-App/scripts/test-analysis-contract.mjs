@@ -9,6 +9,7 @@ const frontend = fs.readFileSync(path.join(root, 'src/api/analysis-api.ts'), 'ut
 const commands = [
   'start_analysis_job', 'list_analysis_jobs', 'get_analysis_job',
   'cancel_analysis_job', 'retry_analysis_job', 'delete_analysis_job',
+  'rescore_analysis_job', 'review_highlight_candidate',
 ]
 
 for (const command of commands) {

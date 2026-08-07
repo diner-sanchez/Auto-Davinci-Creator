@@ -27,11 +27,14 @@ import {
 import {
   cancelAnalysisJob,
   defaultAnalysisConfig,
+  defaultHighlightConfig,
   deleteAnalysisJob,
   getAnalysisJob,
   listenToAnalysisJobs,
   listAnalysisJobs,
   retryAnalysisJob,
+  rescoreAnalysisJob,
+  reviewHighlightCandidate,
   startAnalysisJob,
 } from "@/api/analysis-api"
 import { Badge } from "@/components/ui/badge"
@@ -145,6 +148,7 @@ export function MediaPoolExplorer({ onBack }: MediaPoolExplorerProps) {
   const [error, setError] = React.useState("")
   const [analysisJob, setAnalysisJob] = React.useState<AnalysisJob | null>(null)
   const [analysisBusy, setAnalysisBusy] = React.useState(false)
+  const [highlightConfig, setHighlightConfig] = React.useState(defaultHighlightConfig)
 
   React.useEffect(() => {
     let disposed = false
@@ -176,6 +180,10 @@ export function MediaPoolExplorer({ onBack }: MediaPoolExplorerProps) {
     return () => window.clearInterval(timer)
   }, [analysisJob?.id, analysisJob?.stage])
 
+  React.useEffect(() => {
+    if (analysisJob?.highlightConfig) setHighlightConfig(analysisJob.highlightConfig)
+  }, [analysisJob?.id])
+
   const beginAnalysis = React.useCallback(async (force: boolean) => {
     if (!selectedFolder || !selectedTimelineId) return
     const timeline = timelines.find((candidate) => candidate.id === selectedTimelineId)
@@ -205,6 +213,7 @@ export function MediaPoolExplorer({ onBack }: MediaPoolExplorerProps) {
         includeSubfolders,
         assets,
         config: { ...defaultAnalysisConfig, force },
+        highlightConfig,
       })
       setAnalysisJob(job)
     } catch (reason) {
@@ -212,7 +221,7 @@ export function MediaPoolExplorer({ onBack }: MediaPoolExplorerProps) {
     } finally {
       setAnalysisBusy(false)
     }
-  }, [includeSubfolders, items, selectedFolder, selectedTimelineId, timelines])
+  }, [highlightConfig, includeSubfolders, items, selectedFolder, selectedTimelineId, timelines])
 
   const refreshJob = React.useCallback(async (operation: () => Promise<unknown>) => {
     if (!analysisJob) return
@@ -328,6 +337,19 @@ export function MediaPoolExplorer({ onBack }: MediaPoolExplorerProps) {
       `${item.name} ${item.filePath} ${item.kind}`.toLocaleLowerCase().includes(normalized),
     )
   }, [items, query])
+
+  const highlights = React.useMemo(() => analysisJob?.assets.flatMap((asset) =>
+    (asset.results.highlights ?? []).map((candidate) => ({ candidate, assetName: asset.asset.name })),
+  ).sort((left, right) => right.candidate.totalScore - left.candidate.totalScore) ?? [], [analysisJob])
+
+  const updateHighlightWeight = (key: keyof typeof highlightConfig.weights, raw: string) => {
+    const value = Number(raw)
+    if (!Number.isFinite(value) || value < 0) return
+    setHighlightConfig((current) => ({
+      ...current,
+      weights: { ...current.weights, [key]: value },
+    }))
+  }
 
   return (
     <div className="flex h-full min-h-0 flex-col bg-background">
@@ -534,6 +556,103 @@ export function MediaPoolExplorer({ onBack }: MediaPoolExplorerProps) {
             <span>{t("analysis.summary.audio")}: {analysisJob.assets.reduce((sum, asset) => sum + (asset.results.audio?.windows.length ?? 0), 0)}</span>
             <span>{t("analysis.summary.segments")}: {analysisJob.assets.reduce((sum, asset) => sum + (asset.results.segments?.length ?? 0), 0)}</span>
           </div>
+          {analysisJob.stage === 'READY_FOR_REVIEW' && (
+            <div className="mt-4 border-t pt-3">
+              <div className="flex flex-wrap items-end gap-2">
+                {(['text', 'audio', 'quality', 'penalties'] as const).map((weight) => (
+                  <Label key={weight} className="w-24 text-xs">
+                    <span className="mb-1 block text-muted-foreground">{t(`analysis.highlights.weights.${weight}`)}</span>
+                    <Input
+                      className="h-8"
+                      type="number"
+                      min="0"
+                      step="0.05"
+                      value={highlightConfig.weights[weight]}
+                      onChange={(event) => updateHighlightWeight(weight, event.target.value)}
+                    />
+                  </Label>
+                ))}
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={analysisBusy}
+                  onClick={() => void refreshJob(() => rescoreAnalysisJob(analysisJob.id, highlightConfig))}
+                >
+                  <RotateCcw className="mr-2 size-4" />{t("analysis.highlights.rescore")}
+                </Button>
+              </div>
+              <div className="mt-3 flex items-center justify-between gap-2">
+                <h3 className="font-medium">{t("analysis.highlights.title")}</h3>
+                <Badge variant="secondary">{highlights.length}</Badge>
+              </div>
+              {highlights.length === 0 ? (
+                <p className="mt-2 text-xs text-muted-foreground">{t("analysis.highlights.empty")}</p>
+              ) : (
+                <div className="mt-2 grid gap-2 md:grid-cols-2">
+                  {highlights.map(({ candidate, assetName }) => (
+                    <article
+                      key={candidate.id}
+                      className={cn(
+                        "rounded-md border p-3",
+                        candidate.reviewStatus === 'approved' && "border-emerald-500/60 bg-emerald-500/5",
+                        candidate.reviewStatus === 'rejected' && "opacity-60",
+                      )}
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <p className="truncate text-xs font-medium">{assetName}</p>
+                          <p className="text-xs text-muted-foreground">
+                            {candidate.start.toFixed(2)}s–{candidate.end.toFixed(2)}s
+                          </p>
+                        </div>
+                        <Badge>{Math.round(candidate.totalScore * 100)}</Badge>
+                      </div>
+                      <p className="mt-2 text-sm">{candidate.transcript}</p>
+                      <p className="mt-2 text-xs text-muted-foreground">
+                        {t("analysis.highlights.scoreBreakdown", {
+                          text: Math.round(candidate.textScore * 100),
+                          audio: Math.round(candidate.audioScore * 100),
+                          quality: Math.round(candidate.qualityScore * 100),
+                        })}
+                      </p>
+                      {candidate.reasons.length > 0 && (
+                        <p className="mt-1 text-xs text-emerald-700 dark:text-emerald-400">
+                          {candidate.reasons.map((code) => t(`analysis.highlights.codes.${code}`)).join(" · ")}
+                        </p>
+                      )}
+                      {candidate.penalties.length > 0 && (
+                        <p className="mt-1 text-xs text-amber-700 dark:text-amber-400">
+                          {candidate.penalties.map((code) => t(`analysis.highlights.codes.${code}`)).join(" · ")}
+                        </p>
+                      )}
+                      <div className="mt-3 flex gap-2">
+                        <Button
+                          size="sm"
+                          variant={candidate.reviewStatus === 'approved' ? 'default' : 'outline'}
+                          disabled={analysisBusy}
+                          onClick={() => void refreshJob(() => reviewHighlightCandidate(analysisJob.id, candidate.id, 'approved'))}
+                        >{t("analysis.highlights.approve")}</Button>
+                        <Button
+                          size="sm"
+                          variant={candidate.reviewStatus === 'rejected' ? 'destructive' : 'outline'}
+                          disabled={analysisBusy}
+                          onClick={() => void refreshJob(() => reviewHighlightCandidate(analysisJob.id, candidate.id, 'rejected'))}
+                        >{t("analysis.highlights.reject")}</Button>
+                        {candidate.reviewStatus !== 'pending' && (
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            disabled={analysisBusy}
+                            onClick={() => void refreshJob(() => reviewHighlightCandidate(analysisJob.id, candidate.id, 'pending'))}
+                          >{t("analysis.highlights.reset")}</Button>
+                        )}
+                      </div>
+                    </article>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
           {analysisJob.assets.filter((asset) => asset.errorCode).map((asset) => (
             <p key={asset.asset.id} className="mt-2 text-xs text-destructive">{asset.asset.name}: {t(`analysis.codes.${asset.errorCode}`)}</p>
           ))}

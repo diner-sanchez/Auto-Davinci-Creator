@@ -146,6 +146,7 @@ export interface ExplorerValidation {
 export type AnalysisStage =
     | 'DISCOVERED' | 'QUEUED' | 'PREPROCESSING' | 'TRANSCRIBING'
     | 'SHOT_DETECTION' | 'AUDIO_ANALYSIS' | 'SEMANTIC_SEGMENTATION'
+    | 'HIGHLIGHT_SCORING'
     | 'READY_FOR_REVIEW' | 'FAILED' | 'CANCELLED';
 
 export interface AnalysisConfig {
@@ -184,6 +185,39 @@ export interface SemanticSegment {
     reasons: string[];
 }
 
+export interface HighlightWeights {
+    text: number;
+    audio: number;
+    quality: number;
+    penalties: number;
+}
+
+export interface HighlightConfig {
+    maximumCandidates: number;
+    minimumScore: number;
+    duplicateSimilarity: number;
+    weights: HighlightWeights;
+}
+
+export type HighlightReviewStatus = 'pending' | 'approved' | 'rejected';
+
+export interface HighlightCandidate {
+    id: string;
+    assetId: string;
+    sourcePath: string;
+    start: number;
+    end: number;
+    transcript: string;
+    totalScore: number;
+    textScore: number;
+    audioScore: number;
+    qualityScore: number;
+    confidence: number;
+    reasons: string[];
+    penalties: string[];
+    reviewStatus: HighlightReviewStatus;
+}
+
 export interface AssetAnalysis {
     asset: AnalysisAssetSnapshot;
     stage: AnalysisStage;
@@ -195,6 +229,7 @@ export interface AssetAnalysis {
         shots?: Array<{ time: number; score: number }>;
         audio?: { windows: unknown[]; silences: Array<{ start: number; end: number }> };
         segments?: SemanticSegment[];
+        highlights?: HighlightCandidate[];
     };
 }
 
@@ -206,6 +241,7 @@ export interface AnalysisJob {
     timelineName: string;
     includeSubfolders: boolean;
     config: AnalysisConfig;
+    highlightConfig: HighlightConfig;
     stage: AnalysisStage;
     progress: number;
     attempts: number;

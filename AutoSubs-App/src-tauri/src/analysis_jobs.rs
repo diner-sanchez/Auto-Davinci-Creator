@@ -1,12 +1,14 @@
 use analysis_engine::{
     ANALYZER_VERSION, AnalysisConfig, AnalysisEvent, AnalysisJob, AnalysisStage, AnalysisStore,
-    EventKind, MediaAssetSnapshot, StageRecord, TranscriptResult, TranscriptSpan, TranscriptWord,
-    analyze_pcm, fingerprint, parse_ffmpeg_scene_scores, semantic_segments, stage_input_hash,
+    EventKind, HighlightConfig, HighlightReviewStatus, MediaAssetSnapshot, StageRecord,
+    TranscriptResult, TranscriptSpan, TranscriptWord, analyze_pcm, fingerprint,
+    parse_ffmpeg_scene_scores, semantic_segments, stage_input_hash,
 };
 use chrono::Utc;
+use highlight_engine::{SCORER_VERSION, rank_and_deduplicate, score_asset};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -38,6 +40,7 @@ impl AnalysisManager {
                     | AnalysisStage::ShotDetection
                     | AnalysisStage::AudioAnalysis
                     | AnalysisStage::SemanticSegmentation
+                    | AnalysisStage::HighlightScoring
             ) {
                 job.stage = AnalysisStage::Queued;
                 job.cancel_requested = false;
@@ -66,6 +69,8 @@ pub struct StartAnalysisRequest {
     pub assets: Vec<MediaAssetSnapshot>,
     #[serde(default)]
     pub config: AnalysisConfig,
+    #[serde(default)]
+    pub highlight_config: HighlightConfig,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -123,6 +128,7 @@ pub async fn start_analysis_job<R: Runtime>(
     if request.assets.is_empty() {
         return Err("analysis_no_assets".into());
     }
+    validate_highlight_config(&request.highlight_config)?;
     for asset in &request.assets {
         asset.validate_local().map_err(|e| e.code().to_string())?;
     }
@@ -135,6 +141,7 @@ pub async fn start_analysis_job<R: Runtime>(
         request.config,
         request.assets,
     );
+    job.highlight_config = request.highlight_config;
     job.transition(AnalysisStage::Queued)
         .map_err(|e| e.to_string())?;
     state.store.save_job(&job).map_err(|e| e.to_string())?;
@@ -252,6 +259,109 @@ pub fn delete_analysis_job(
     Ok(())
 }
 
+#[tauri::command]
+pub fn rescore_analysis_job<R: Runtime>(
+    app: AppHandle<R>,
+    state: tauri::State<'_, AnalysisManager>,
+    job_id: Uuid,
+    config: HighlightConfig,
+) -> Result<AnalysisJob, String> {
+    validate_highlight_config(&config)?;
+    let source = get_job(&state, job_id)?;
+    if !source.assets.iter().any(|asset| {
+        asset
+            .results
+            .segments
+            .as_ref()
+            .is_some_and(|items| !items.is_empty())
+    }) {
+        return Err("highlight_no_segments".into());
+    }
+    update_job(&state, job_id, |job| {
+        job.stage = AnalysisStage::HighlightScoring;
+        job.highlight_config = config.clone();
+        job.completed_at = None;
+        job.updated_at = Utc::now();
+    })?;
+    emit(
+        &app,
+        AnalysisEvent {
+            job_id,
+            asset_id: None,
+            stage: AnalysisStage::HighlightScoring,
+            progress: 95.0,
+            kind: EventKind::Progress,
+            code: "analysis_highlight_scoring".into(),
+            technical_detail: None,
+        },
+    );
+    let asset_count = source.assets.len().max(1);
+    for index in 0..source.assets.len() {
+        if source.assets[index].results.segments.is_some() {
+            score_and_persist_asset(&state, job_id, index, &config)?;
+        }
+        update_job(&state, job_id, |job| {
+            job.progress = 95.0 + 5.0 * (index + 1) as f32 / asset_count as f32;
+        })?;
+    }
+    deduplicate_job_candidates(&state, job_id, &config)?;
+    let job = update_job(&state, job_id, |job| {
+        job.stage = AnalysisStage::ReadyForReview;
+        job.progress = 100.0;
+        job.updated_at = Utc::now();
+        job.completed_at = Some(job.updated_at);
+    })?;
+    emit(
+        &app,
+        AnalysisEvent {
+            job_id,
+            asset_id: None,
+            stage: AnalysisStage::ReadyForReview,
+            progress: 100.0,
+            kind: EventKind::Completed,
+            code: "analysis_highlights_ready".into(),
+            technical_detail: None,
+        },
+    );
+    Ok(job)
+}
+
+#[tauri::command]
+pub fn review_highlight_candidate(
+    state: tauri::State<'_, AnalysisManager>,
+    job_id: Uuid,
+    candidate_id: String,
+    status: HighlightReviewStatus,
+) -> Result<AnalysisJob, String> {
+    let mut found = false;
+    let job = update_job(&state, job_id, |job| {
+        for asset in &mut job.assets {
+            if let Some(candidates) = &mut asset.results.highlights {
+                if let Some(candidate) = candidates.iter_mut().find(|item| item.id == candidate_id)
+                {
+                    candidate.review_status = status;
+                    found = true;
+                }
+            }
+        }
+        job.updated_at = Utc::now();
+    })?;
+    if !found {
+        return Err("highlight_candidate_not_found".into());
+    }
+    for asset in &job.assets {
+        if let (Some(fingerprint), Some(candidates)) =
+            (&asset.fingerprint, &asset.results.highlights)
+        {
+            state
+                .store
+                .save_artifact(fingerprint, "highlights", candidates)
+                .map_err(|error| error.to_string())?;
+        }
+    }
+    Ok(job)
+}
+
 fn spawn_worker<R: Runtime>(app: AppHandle<R>, manager: AnalysisManager) {
     if manager
         .worker_active
@@ -347,6 +457,10 @@ async fn run_job<R: Runtime>(
         }
         let progress = ((asset_index + 1) as f32 / asset_count as f32) * 100.0;
         update_job(&manager, job_id, |job| job.progress = progress)?;
+    }
+    if succeeded > 0 {
+        let config = get_job(&manager, job_id)?.highlight_config;
+        deduplicate_job_candidates(&manager, job_id, &config)?;
     }
     let final_stage = if succeeded > 0 {
         AnalysisStage::ReadyForReview
@@ -739,6 +853,22 @@ async fn run_asset<R: Runtime>(
     update_job(manager, job_id, |job| {
         let current = &mut job.assets[index];
         current.results.segments = Some(segments);
+    })?;
+    if token.load(Ordering::SeqCst) {
+        return Ok(false);
+    }
+    set_stage(
+        app,
+        manager,
+        job_id,
+        index,
+        AnalysisStage::HighlightScoring,
+        95.0,
+    )?;
+    let highlight_config = get_job(manager, job_id)?.highlight_config;
+    score_and_persist_asset(manager, job_id, index, &highlight_config)?;
+    update_job(manager, job_id, |job| {
+        let current = &mut job.assets[index];
         current.stage = AnalysisStage::ReadyForReview;
         current.progress = 100.0;
     })?;
@@ -755,6 +885,122 @@ async fn run_asset<R: Runtime>(
         },
     );
     Ok(true)
+}
+
+fn score_and_persist_asset(
+    manager: &AnalysisManager,
+    job_id: Uuid,
+    index: usize,
+    config: &HighlightConfig,
+) -> Result<(), String> {
+    let job = get_job(manager, job_id)?;
+    let asset = job
+        .assets
+        .get(index)
+        .cloned()
+        .ok_or("analysis_asset_not_found")?;
+    let fingerprint = asset
+        .fingerprint
+        .as_ref()
+        .ok_or("analysis_fingerprint_missing")?;
+    let dependency = asset
+        .stages
+        .get(&AnalysisStage::SemanticSegmentation)
+        .ok_or("analysis_stage_record_missing")?;
+    let input_hash = stage_input_hash(fingerprint, config, SCORER_VERSION, &[dependency])
+        .map_err(|error| error.to_string())?;
+    let previous = asset.results.highlights.as_deref().unwrap_or_default();
+    let started = Instant::now();
+    let candidates = score_asset(&asset, config, previous);
+    manager
+        .store
+        .save_artifact(fingerprint, "highlights", &candidates)
+        .map_err(|error| error.to_string())?;
+    save_record(
+        manager,
+        job_id,
+        index,
+        AnalysisStage::HighlightScoring,
+        input_hash,
+        hash_json(&candidates)?,
+        started.elapsed().as_millis() as u64,
+    )?;
+    update_job(manager, job_id, |job| {
+        job.assets[index].results.highlights = Some(candidates);
+    })?;
+    Ok(())
+}
+
+fn deduplicate_job_candidates(
+    manager: &AnalysisManager,
+    job_id: Uuid,
+    config: &HighlightConfig,
+) -> Result<(), String> {
+    let source = get_job(manager, job_id)?;
+    let mut ranked: Vec<_> = source
+        .assets
+        .iter()
+        .flat_map(|asset| asset.results.highlights.clone().unwrap_or_default())
+        .collect();
+    rank_and_deduplicate(&mut ranked, config);
+    let keep: HashSet<_> = ranked
+        .iter()
+        .map(|candidate| candidate.id.as_str())
+        .collect();
+
+    for (index, asset) in source.assets.iter().enumerate() {
+        let Some(fingerprint) = asset.fingerprint.as_ref() else {
+            continue;
+        };
+        let mut candidates = asset.results.highlights.clone().unwrap_or_default();
+        candidates.retain(|candidate| keep.contains(candidate.id.as_str()));
+        candidates.sort_by(|left, right| {
+            right
+                .total_score
+                .partial_cmp(&left.total_score)
+                .unwrap_or(std::cmp::Ordering::Equal)
+        });
+        manager
+            .store
+            .save_artifact(fingerprint, "highlights", &candidates)
+            .map_err(|error| error.to_string())?;
+        let output_hash = hash_json(&candidates)?;
+        update_job(manager, job_id, |job| {
+            job.assets[index].results.highlights = Some(candidates.clone());
+            if let Some(record) = job.assets[index]
+                .stages
+                .get_mut(&AnalysisStage::HighlightScoring)
+            {
+                record.output_hash = output_hash.clone();
+            }
+        })?;
+    }
+    Ok(())
+}
+
+fn validate_highlight_config(config: &HighlightConfig) -> Result<(), String> {
+    if config.maximum_candidates == 0 || config.maximum_candidates > 500 {
+        return Err("highlight_invalid_maximum_candidates".into());
+    }
+    if !(0.0..=1.0).contains(&config.minimum_score)
+        || !(0.0..=1.0).contains(&config.duplicate_similarity)
+    {
+        return Err("highlight_invalid_config".into());
+    }
+    let weights = [
+        config.weights.text,
+        config.weights.audio,
+        config.weights.quality,
+        config.weights.penalties,
+    ];
+    if weights
+        .iter()
+        .any(|weight| !weight.is_finite() || *weight < 0.0)
+        || config.weights.text + config.weights.audio + config.weights.quality <= 0.0
+    {
+        return Err("highlight_invalid_weights".into());
+    }
+    Ok(())
 }
 
 fn set_stage<R: Runtime>(
@@ -796,6 +1042,7 @@ fn stage_code(stage: AnalysisStage) -> &'static str {
         AnalysisStage::ShotDetection => "analysis_stage_shot_detection",
         AnalysisStage::AudioAnalysis => "analysis_stage_audio_analysis",
         AnalysisStage::SemanticSegmentation => "analysis_stage_semantic_segmentation",
+        AnalysisStage::HighlightScoring => "analysis_stage_highlight_scoring",
         AnalysisStage::ReadyForReview => "analysis_stage_ready",
         AnalysisStage::Failed => "analysis_stage_failed",
         AnalysisStage::Cancelled => "analysis_stage_cancelled",
@@ -1001,6 +1248,18 @@ mod tests {
         assert_eq!(
             converted.spans[0].words[0].speaker.as_deref(),
             Some("speaker-1")
+        );
+    }
+
+    #[test]
+    fn highlight_config_rejects_empty_positive_weights() {
+        let mut config = HighlightConfig::default();
+        config.weights.text = 0.0;
+        config.weights.audio = 0.0;
+        config.weights.quality = 0.0;
+        assert_eq!(
+            validate_highlight_config(&config),
+            Err("highlight_invalid_weights".into())
         );
     }
 }

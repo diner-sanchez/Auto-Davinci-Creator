@@ -245,6 +245,7 @@ pub enum AnalysisStage {
     ShotDetection,
     AudioAnalysis,
     SemanticSegmentation,
+    HighlightScoring,
     ReadyForReview,
     Failed,
     Cancelled,
@@ -261,7 +262,10 @@ impl AnalysisStage {
                 | (Transcribing, ShotDetection)
                 | (ShotDetection, AudioAnalysis)
                 | (AudioAnalysis, SemanticSegmentation)
+                | (SemanticSegmentation, HighlightScoring)
                 | (SemanticSegmentation, ReadyForReview)
+                | (HighlightScoring, ReadyForReview)
+                | (ReadyForReview, HighlightScoring)
                 | (Failed, Queued)
                 | (Cancelled, Queued)
         ) || (!matches!(self, ReadyForReview | Failed | Cancelled)
@@ -463,6 +467,77 @@ pub struct SemanticSegment {
     pub reasons: Vec<BoundaryReason>,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct HighlightWeights {
+    pub text: f32,
+    pub audio: f32,
+    pub quality: f32,
+    pub penalties: f32,
+}
+
+impl Default for HighlightWeights {
+    fn default() -> Self {
+        Self {
+            text: 0.5,
+            audio: 0.25,
+            quality: 0.25,
+            penalties: 0.35,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct HighlightConfig {
+    pub maximum_candidates: usize,
+    pub minimum_score: f32,
+    pub duplicate_similarity: f32,
+    pub weights: HighlightWeights,
+}
+
+impl Default for HighlightConfig {
+    fn default() -> Self {
+        Self {
+            maximum_candidates: 20,
+            minimum_score: 0.25,
+            duplicate_similarity: 0.82,
+            weights: HighlightWeights::default(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum HighlightReviewStatus {
+    #[default]
+    Pending,
+    Approved,
+    Rejected,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct HighlightCandidate {
+    pub id: String,
+    pub asset_id: String,
+    pub source_path: PathBuf,
+    pub start: f64,
+    pub end: f64,
+    pub transcript: String,
+    pub total_score: f32,
+    pub text_score: f32,
+    pub audio_score: f32,
+    pub quality_score: f32,
+    pub confidence: f32,
+    #[serde(default)]
+    pub reasons: Vec<String>,
+    #[serde(default)]
+    pub penalties: Vec<String>,
+    #[serde(default)]
+    pub review_status: HighlightReviewStatus,
+}
+
 pub fn semantic_segments(
     transcript: &TranscriptResult,
     shots: &[ShotBoundary],
@@ -587,6 +662,8 @@ pub struct AssetResults {
     pub shots: Option<Vec<ShotBoundary>>,
     pub audio: Option<AudioFeatures>,
     pub segments: Option<Vec<SemanticSegment>>,
+    #[serde(default)]
+    pub highlights: Option<Vec<HighlightCandidate>>,
 }
 
 impl Default for AssetResults {
@@ -597,6 +674,7 @@ impl Default for AssetResults {
             shots: None,
             audio: None,
             segments: None,
+            highlights: None,
         }
     }
 }
@@ -627,6 +705,8 @@ pub struct AnalysisJob {
     pub timeline_name: String,
     pub include_subfolders: bool,
     pub config: AnalysisConfig,
+    #[serde(default)]
+    pub highlight_config: HighlightConfig,
     pub stage: AnalysisStage,
     pub progress: f32,
     pub attempts: u32,
@@ -658,6 +738,7 @@ impl AnalysisJob {
             timeline_name,
             include_subfolders,
             config,
+            highlight_config: HighlightConfig::default(),
             stage: AnalysisStage::Discovered,
             progress: 0.0,
             attempts: 0,
@@ -871,6 +952,7 @@ mod tests {
             AnalysisStage::ShotDetection,
             AnalysisStage::AudioAnalysis,
             AnalysisStage::SemanticSegmentation,
+            AnalysisStage::HighlightScoring,
             AnalysisStage::ReadyForReview,
         ] {
             job.transition(stage).unwrap();

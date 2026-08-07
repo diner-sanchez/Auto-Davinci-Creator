@@ -7,6 +7,8 @@ import type {
   AnalysisJob,
   AnalysisJobEvent,
   AnalysisJobSummary,
+  HighlightConfig,
+  HighlightReviewStatus,
 } from '@/types'
 
 export interface StartAnalysisRequest {
@@ -17,6 +19,7 @@ export interface StartAnalysisRequest {
   includeSubfolders: boolean
   assets: AnalysisAssetSnapshot[]
   config: AnalysisConfig
+  highlightConfig: HighlightConfig
 }
 
 export const defaultAnalysisConfig: AnalysisConfig = {
@@ -32,6 +35,13 @@ export const defaultAnalysisConfig: AnalysisConfig = {
   maximumSegmentSeconds: 30,
   segmentMarginMs: 250,
   force: false,
+}
+
+export const defaultHighlightConfig: HighlightConfig = {
+  maximumCandidates: 20,
+  minimumScore: 0.25,
+  duplicateSimilarity: 0.82,
+  weights: { text: 0.5, audio: 0.25, quality: 0.25, penalties: 0.35 },
 }
 
 export function startAnalysisJob(request: StartAnalysisRequest): Promise<AnalysisJob> {
@@ -56,6 +66,18 @@ export function retryAnalysisJob(jobId: string): Promise<AnalysisJob> {
 
 export function deleteAnalysisJob(jobId: string): Promise<void> {
   return invoke('delete_analysis_job', { jobId })
+}
+
+export function rescoreAnalysisJob(jobId: string, config: HighlightConfig): Promise<AnalysisJob> {
+  return invoke('rescore_analysis_job', { jobId, config })
+}
+
+export function reviewHighlightCandidate(
+  jobId: string,
+  candidateId: string,
+  status: HighlightReviewStatus,
+): Promise<AnalysisJob> {
+  return invoke('review_highlight_candidate', { jobId, candidateId, status })
 }
 
 export function listenToAnalysisJobs(handler: (event: AnalysisJobEvent) => void): Promise<UnlistenFn> {
