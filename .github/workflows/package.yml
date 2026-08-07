@@ -117,6 +117,9 @@ jobs:
         npm ci --prefix Adobe-Extension
         npm ci --prefix AutoSubs-App
 
+    - name: Build Adobe CEP extension
+      run: npm --prefix Adobe-Extension run build
+
     - name: Download ffmpeg binary
       env:
         GH_TOKEN: ${{ secrets.GH_TOKEN }}
@@ -334,6 +337,9 @@ jobs:
         run: |
           npm ci --prefix Adobe-Extension
           npm ci --prefix AutoSubs-App
+
+      - name: Build Adobe CEP extension
+        run: npm --prefix Adobe-Extension run build
 
       - name: Build Tauri (Linux x86_64)
         run: |

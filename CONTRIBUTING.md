@@ -73,27 +73,46 @@ These are passed automatically by the npm scripts:
 | `npm run dev:linux` | Linux dev mode |
 | `npm run build:mac:arm64` | Build for macOS Apple Silicon |
 | `npm run build:mac:x86_64` | Build for macOS Intel |
-| `npm run build:win` | Build for Windows |
+| `npm run setup:win` | Prepare a reproducible Windows x64 build |
+| `npm run build:win` | Build an unsigned Windows NSIS installer |
+| `npm run build:win:signed` | Build a signed Windows release and updater artifacts |
 | `npm run build:linux` | Build for Linux |
 
 ### Windows Prerequisites
 
-In addition to the standard Tauri prerequisites, Windows builds require:
+In addition to the standard Tauri prerequisites, Windows x64 builds require:
 
-1. **LLVM** — needed by `bindgen` to generate FFI bindings:
+1. **Visual Studio Build Tools 2022** — install **Desktop development with C++**, including the C++ CMake tools. The build uses the bundled Ninja generator with the MSVC x64 compiler. Visual Studio 2026 is not part of this baseline.
+
+2. **Stable Rust MSVC** — install through `rustup` and select the supported host:
+   ```powershell
+   rustup default stable-x86_64-pc-windows-msvc
+   rustup target add x86_64-pc-windows-msvc
+   ```
+
+3. **LLVM** — needed by `bindgen` to generate FFI bindings:
    ```powershell
    winget install LLVM.LLVM
    ```
    Then set the environment variable: `LIBCLANG_PATH=C:\Program Files\LLVM\bin`
 
-2. **Vulkan SDK** — needed for GPU-accelerated transcription via Whisper:
+4. **Vulkan SDK** — needed for GPU-accelerated transcription via Whisper:
    Download from [vulkan.lunarg.com](https://vulkan.lunarg.com/sdk/home#windows) and install. The installer sets `VULKAN_SDK` automatically.
 
-3. **Short Cargo target directory** — the Vulkan shader build generates deeply nested paths that exceed Windows' 260-character limit. Set a short output directory once as a user environment variable (no admin required):
-   ```powershell
-   [System.Environment]::SetEnvironmentVariable("CARGO_TARGET_DIR", "C:\cargo-target", "User")
-   ```
-   Open a new terminal after running this for it to take effect.
+The Windows scripts import the Visual Studio 2022 x64 environment, select Ninja, locate LLVM and Vulkan, and use the validated short Cargo target directory `C:\ct` for the current process. No permanent environment-variable changes are required.
+
+From `AutoSubs-App`, prepare both locked npm projects and the pinned FFmpeg sidecar, then build:
+
+```powershell
+npm run setup:win
+npm run build:win
+```
+
+`setup:win` runs `npm ci` for `AutoSubs-App` and `Adobe-Extension`. It downloads FFmpeg `V8.0.0` from `tmoroney/ffmpeg-binaries`, verifies archive SHA-256 `4bfa6b3f3e4eac124cd9141d43e2819abb050b33c2fdc6e30b180b5e0b34281a`, and prepares the Tauri sidecar. The command does not install missing toolchains; its preflight reports the missing prerequisite.
+
+`build:win` always produces an unsigned NSIS installer and disables updater artifacts. `build:win:signed` retains the release signing configuration and fails before compilation unless the Certum certificate, `TAURI_SIGNING_PRIVATE_KEY`, and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` are available.
+
+The Adobe CEP extension remains part of the Windows installer. On a workstation where the CEP destination already exists as a normal directory, `vite-cep-plugin` may print a non-fatal `readlink EINVAL` symlink warning; the build still validates the copied `CSXS/manifest.xml` before invoking Tauri.
 
 Backend code lives under `AutoSubs-App/src-tauri/`. For a full breakdown of the codebase before diving in, see the **[AutoSubs DeepWiki](https://deepwiki.com/tmoroney/auto-subs)**.
 

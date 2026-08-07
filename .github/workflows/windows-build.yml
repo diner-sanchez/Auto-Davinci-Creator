@@ -1,0 +1,89 @@
+name: Windows Build Baseline
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "AutoSubs-App/**"
+      - "Adobe-Extension/**"
+      - ".github/workflows/windows-build.yml"
+  pull_request:
+    paths:
+      - "AutoSubs-App/**"
+      - "Adobe-Extension/**"
+      - ".github/workflows/windows-build.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-build-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TARGET_DIR: C:\ct
+
+jobs:
+  build-unsigned:
+    name: Test and package Windows x64 unsigned
+    runs-on: windows-2022
+    timeout-minutes: 90
+
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            AutoSubs-App/package-lock.json
+            Adobe-Extension/package-lock.json
+
+      - name: Set up stable Rust MSVC
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+
+      - name: Install Vulkan SDK
+        uses: humbletim/install-vulkan-sdk@v1.2
+        with:
+          version: 1.4.309.0
+          cache: true
+
+      - name: Prepare locked dependencies and FFmpeg
+        working-directory: AutoSubs-App
+        run: npm run setup:win
+
+      - name: Build web frontend
+        working-directory: AutoSubs-App
+        run: npm run build:web
+
+      - name: Test Windows Rust workspace
+        shell: powershell
+        run: |
+          . .\AutoSubs-App\scripts\windows-build-common.ps1
+          Initialize-NativeBuildEnvironment
+          Push-Location .\AutoSubs-App\src-tauri
+          try {
+            cargo test -p transcription-engine --no-default-features --features windows
+            if ($LASTEXITCODE -ne 0) { throw "transcription-engine tests failed." }
+            cargo test --workspace --no-default-features --features windows
+            if ($LASTEXITCODE -ne 0) { throw "Rust workspace tests failed." }
+          } finally {
+            Pop-Location
+          }
+
+      - name: Build unsigned NSIS installer
+        working-directory: AutoSubs-App
+        run: npm run build:win
+
+      - name: Upload unsigned installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: autosubs-windows-x64-unsigned-${{ github.sha }}
+          path: C:\ct\release\bundle\nsis\*.exe
+          if-no-files-found: error
+          retention-days: 14

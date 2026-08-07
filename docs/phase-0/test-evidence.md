@@ -44,3 +44,7 @@ Guion de aceptación para ejecución humana:
 9. Comparar el proyecto con la copia inicial y confirmar que no se tocó material externo ni de producción.
 
 No se considera superada la fase interactiva hasta adjuntar capturas/logs, IDs de proyecto/timeline y un inventario de cambios antes/después.
+
+## Seguimiento
+
+Los bloqueos de toolchain, longitud de rutas, FFmpeg y NSIS fueron resueltos en la [línea base reproducible de Windows](../phase-1/windows-build-baseline.md). El smoke test interactivo de Resolve continúa pendiente y no forma parte del incremento de build.
