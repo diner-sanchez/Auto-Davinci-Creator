@@ -10,8 +10,15 @@ La deduplicación conserva el candidato de mayor puntuación cuando dos transcri
 
 - `rescore_analysis_job(jobId, config) -> AnalysisJob`
 - `review_highlight_candidate(jobId, candidateId, status) -> AnalysisJob`
+- `review_all_highlight_candidates(jobId, status) -> AnalysisJob`
 
-Los seis comandos de trabajos de Fase 4 permanecen sin cambios. Todos los avances siguen usando el único evento `analysis-job-event`.
+Los seis comandos de trabajos de Fase 4 permanecen sin cambios. Todos los avances siguen usando el único evento `analysis-job-event`. La revisión masiva actualiza todos los candidatos del trabajo y persiste los artefactos de cada activo igual que la revisión individual.
+
+## Continuidad de la revisión
+
+El explorador muestra los trabajos persistidos ordenados por fecha, restaura el último trabajo seleccionado y prioriza cualquier trabajo todavía activo. Mientras un análisis está en curso no permite cambiar de entrada del historial. El workspace abierto y el trabajo seleccionado se guardan en las preferencias locales para que una reapertura vuelva al mismo contexto de revisión.
+
+Las acciones `Aprobar todo`, `Rechazar todo` y `Restablecer todo` piden confirmación únicamente cuando sobrescribirían decisiones manuales incompatibles.
 
 ## Persistencia
 

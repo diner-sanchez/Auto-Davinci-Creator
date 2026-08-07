@@ -362,6 +362,48 @@ pub fn review_highlight_candidate(
     Ok(job)
 }
 
+#[tauri::command]
+pub fn review_all_highlight_candidates(
+    state: tauri::State<'_, AnalysisManager>,
+    job_id: Uuid,
+    status: HighlightReviewStatus,
+) -> Result<AnalysisJob, String> {
+    let job = update_job(&state, job_id, |job| {
+        set_all_highlight_review_status(job, status);
+    })?;
+    persist_highlight_artifacts(&state, &job)?;
+    Ok(job)
+}
+
+fn set_all_highlight_review_status(job: &mut AnalysisJob, status: HighlightReviewStatus) -> usize {
+    let mut changed = 0;
+    for asset in &mut job.assets {
+        if let Some(candidates) = &mut asset.results.highlights {
+            for candidate in candidates {
+                if candidate.review_status != status {
+                    candidate.review_status = status;
+                    changed += 1;
+                }
+            }
+        }
+    }
+    changed
+}
+
+fn persist_highlight_artifacts(manager: &AnalysisManager, job: &AnalysisJob) -> Result<(), String> {
+    for asset in &job.assets {
+        if let (Some(fingerprint), Some(candidates)) =
+            (&asset.fingerprint, &asset.results.highlights)
+        {
+            manager
+                .store
+                .save_artifact(fingerprint, "highlights", candidates)
+                .map_err(|error| error.to_string())?;
+        }
+    }
+    Ok(())
+}
+
 fn spawn_worker<R: Runtime>(app: AppHandle<R>, manager: AnalysisManager) {
     if manager
         .worker_active
@@ -1209,6 +1251,88 @@ fn emit<R: Runtime>(app: &AppHandle<R>, event: AnalysisEvent) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn candidate(id: &str, status: HighlightReviewStatus) -> analysis_engine::HighlightCandidate {
+        analysis_engine::HighlightCandidate {
+            id: id.into(),
+            asset_id: "asset".into(),
+            source_path: PathBuf::from("clip.mp4"),
+            start: 0.0,
+            end: 10.0,
+            transcript: "Candidate".into(),
+            total_score: 0.8,
+            text_score: 0.8,
+            audio_score: 0.8,
+            quality_score: 0.8,
+            confidence: 0.8,
+            reasons: vec![],
+            penalties: vec![],
+            review_status: status,
+        }
+    }
+
+    #[test]
+    fn bulk_review_updates_mixed_candidates_and_is_idempotent() {
+        let asset = MediaAssetSnapshot {
+            id: "asset".into(),
+            resolve_id: "resolve-asset".into(),
+            name: "clip.mp4".into(),
+            path: PathBuf::from("clip.mp4"),
+            folder_id: "folder".into(),
+            folder_path: "folder".into(),
+            kind: analysis_engine::MediaKind::Video,
+            online: true,
+            duration_seconds: 10.0,
+            frame_rate: Some(30.0),
+            properties: Default::default(),
+        };
+        let mut job = AnalysisJob::new(
+            "folder".into(),
+            "Folder".into(),
+            "timeline".into(),
+            "Timeline".into(),
+            false,
+            AnalysisConfig::default(),
+            vec![asset],
+        );
+        job.assets[0].results.highlights = Some(vec![
+            candidate("pending", HighlightReviewStatus::Pending),
+            candidate("approved", HighlightReviewStatus::Approved),
+            candidate("rejected", HighlightReviewStatus::Rejected),
+        ]);
+
+        assert_eq!(
+            set_all_highlight_review_status(&mut job, HighlightReviewStatus::Approved),
+            2
+        );
+        assert!(
+            job.assets[0]
+                .results
+                .highlights
+                .as_ref()
+                .unwrap()
+                .iter()
+                .all(|candidate| candidate.review_status == HighlightReviewStatus::Approved)
+        );
+        assert_eq!(
+            set_all_highlight_review_status(&mut job, HighlightReviewStatus::Approved),
+            0
+        );
+        assert_eq!(
+            set_all_highlight_review_status(&mut job, HighlightReviewStatus::Pending),
+            3
+        );
+        assert!(
+            job.assets[0]
+                .results
+                .highlights
+                .as_ref()
+                .unwrap()
+                .iter()
+                .all(|candidate| candidate.review_status == HighlightReviewStatus::Pending)
+        );
+    }
+
     #[test]
     fn error_codes_do_not_expose_details() {
         assert_eq!(

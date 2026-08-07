@@ -47,7 +47,11 @@ export function ThemeToggle() {
 }
 
 function AppContentBody() {
-  const [workspace, setWorkspace] = React.useState<"subtitles" | "media-pool">("subtitles")
+  const workspace = useSettingsStore((state) => state.lastWorkspace)
+  const updateSetting = useSettingsStore((state) => state.updateSetting)
+  const changeWorkspace = React.useCallback((next: "subtitles" | "media-pool") => {
+    updateSetting("lastWorkspace", next)
+  }, [updateSetting])
   const [showSubtitleViewer, setShowSubtitleViewer] = React.useState(() => {
     // Open by default on desktop if there's enough screen space
     const minRequiredWidth = MIN_TRANSCRIPTION_PANEL_WIDTH + MIN_SUBTITLE_PANEL_WIDTH + PANEL_GAP
@@ -300,7 +304,7 @@ function AppContentBody() {
     <TooltipProvider>
       <div className="flex flex-col h-screen overflow-hidden bg-background relative">
         {workspace === "media-pool" ? (
-          <MediaPoolExplorer onBack={() => setWorkspace("subtitles")} />
+          <MediaPoolExplorer onBack={() => changeWorkspace("subtitles")} />
         ) : (
           <>
           {/* Main Content Area with Resizable Panels */}
@@ -310,7 +314,7 @@ function AppContentBody() {
                 <TranscriptionPanel
                   onOpenMediaExplorer={() => {
                     handleCloseSubtitleViewer()
-                    setWorkspace("media-pool")
+                    changeWorkspace("media-pool")
                   }}
                   onViewSubtitles={handleOpenSubtitleViewer}
                   onTranscriptCreated={handleTranscriptCreated}

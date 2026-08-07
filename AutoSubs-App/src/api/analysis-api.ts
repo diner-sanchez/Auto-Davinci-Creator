@@ -80,6 +80,13 @@ export function reviewHighlightCandidate(
   return invoke('review_highlight_candidate', { jobId, candidateId, status })
 }
 
+export function reviewAllHighlightCandidates(
+  jobId: string,
+  status: HighlightReviewStatus,
+): Promise<AnalysisJob> {
+  return invoke('review_all_highlight_candidates', { jobId, status })
+}
+
 export function listenToAnalysisJobs(handler: (event: AnalysisJobEvent) => void): Promise<UnlistenFn> {
   return listen<AnalysisJobEvent>('analysis-job-event', (event) => handler(event.payload))
 }

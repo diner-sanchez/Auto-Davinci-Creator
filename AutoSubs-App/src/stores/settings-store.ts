@@ -24,6 +24,8 @@ export const DEFAULT_SETTINGS: Settings = {
   tourCompleted: false,
   lastSeenVersion: "",
   showEnglishOnlyModels: false,
+  lastWorkspace: "subtitles",
+  selectedAnalysisJobId: "",
 
   // Survey notification settings
   timesDismissedSurvey: 0,

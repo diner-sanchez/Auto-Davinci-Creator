@@ -10,6 +10,7 @@ import {
   Film,
   Folder,
   FolderOpen,
+  History,
   RefreshCw,
   RotateCcw,
   Search,
@@ -34,23 +35,43 @@ import {
   listAnalysisJobs,
   retryAnalysisJob,
   rescoreAnalysisJob,
+  reviewAllHighlightCandidates,
   reviewHighlightCandidate,
   startAnalysisJob,
 } from "@/api/analysis-api"
 import { Badge } from "@/components/ui/badge"
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Progress } from "@/components/ui/progress"
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
 import { cn } from "@/lib/utils"
 import { useSettingsStore } from "@/stores/settings-store"
 import type {
   ExplorerValidation,
   AnalysisJob,
+  AnalysisJobSummary,
   MediaPoolFolder,
   MediaPoolItem,
   ResolveTimeline,
+  HighlightReviewStatus,
 } from "@/types"
 
 interface MediaPoolExplorerProps {
@@ -130,7 +151,7 @@ function MediaKindIcon({ item }: { item: MediaPoolItem }) {
 }
 
 export function MediaPoolExplorer({ onBack }: MediaPoolExplorerProps) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const savedIncludeSubfolders = useSettingsStore((state) => state.includeMediaPoolSubfolders)
   const updateSetting = useSettingsStore((state) => state.updateSetting)
   const [root, setRoot] = React.useState<MediaPoolFolder | null>(null)
@@ -147,8 +168,51 @@ export function MediaPoolExplorer({ onBack }: MediaPoolExplorerProps) {
   const [folderLoading, setFolderLoading] = React.useState(false)
   const [error, setError] = React.useState("")
   const [analysisJob, setAnalysisJob] = React.useState<AnalysisJob | null>(null)
+  const [analysisJobs, setAnalysisJobs] = React.useState<AnalysisJobSummary[]>([])
+  const [historyLoading, setHistoryLoading] = React.useState(true)
+  const [historyError, setHistoryError] = React.useState("")
   const [analysisBusy, setAnalysisBusy] = React.useState(false)
   const [highlightConfig, setHighlightConfig] = React.useState(defaultHighlightConfig)
+  const [bulkReviewStatus, setBulkReviewStatus] = React.useState<HighlightReviewStatus | null>(null)
+
+  const loadAnalysisHistory = React.useCallback(async (preferredJobId?: string) => {
+    setHistoryLoading(true)
+    setHistoryError("")
+    try {
+      const jobs = await listAnalysisJobs()
+      setAnalysisJobs(jobs)
+      if (jobs.length === 0) {
+        setAnalysisJob(null)
+        updateSetting("selectedAnalysisJobId", "")
+        return
+      }
+      const active = jobs.find((job) => !['READY_FOR_REVIEW', 'FAILED', 'CANCELLED'].includes(job.stage))
+      const persistedId = preferredJobId ?? useSettingsStore.getState().selectedAnalysisJobId
+      const selected = active ?? jobs.find((job) => job.id === persistedId) ?? jobs[0]
+      const job = await getAnalysisJob(selected.id)
+      setAnalysisJob(job)
+      updateSetting("selectedAnalysisJobId", job.id)
+    } catch (reason) {
+      setHistoryError(reason instanceof Error ? reason.message : String(reason))
+    } finally {
+      setHistoryLoading(false)
+    }
+  }, [updateSetting])
+
+  const selectAnalysisJob = React.useCallback(async (jobId: string) => {
+    setHistoryLoading(true)
+    setHistoryError("")
+    try {
+      const job = await getAnalysisJob(jobId)
+      setAnalysisJob(job)
+      updateSetting("selectedAnalysisJobId", job.id)
+    } catch (reason) {
+      setHistoryError(reason instanceof Error ? reason.message : String(reason))
+      await loadAnalysisHistory()
+    } finally {
+      setHistoryLoading(false)
+    }
+  }, [loadAnalysisHistory, updateSetting])
 
   React.useEffect(() => {
     let disposed = false
@@ -157,7 +221,14 @@ export function MediaPoolExplorer({ onBack }: MediaPoolExplorerProps) {
       if (disposed) return
       setAnalysisJob((current) => {
         if (current?.id !== event.jobId) return current
-        void getAnalysisJob(event.jobId).then((job) => { if (!disposed) setAnalysisJob(job) })
+        void Promise.all([getAnalysisJob(event.jobId), listAnalysisJobs()]).then(([job, jobs]) => {
+          if (!disposed) {
+            setAnalysisJob(job)
+            setAnalysisJobs(jobs)
+          }
+        }).catch((reason) => {
+          if (!disposed) setHistoryError(reason instanceof Error ? reason.message : String(reason))
+        })
         return current
       })
     }).then((cleanup) => { if (disposed) cleanup(); else unlisten = cleanup })
@@ -165,12 +236,8 @@ export function MediaPoolExplorer({ onBack }: MediaPoolExplorerProps) {
   }, [])
 
   React.useEffect(() => {
-    let cancelled = false
-    void listAnalysisJobs().then(async (jobs) => {
-      if (!cancelled && jobs[0]) setAnalysisJob(await getAnalysisJob(jobs[0].id))
-    }).catch(() => undefined)
-    return () => { cancelled = true }
-  }, [])
+    void loadAnalysisHistory()
+  }, [loadAnalysisHistory])
 
   React.useEffect(() => {
     if (!analysisJob || ['READY_FOR_REVIEW', 'FAILED', 'CANCELLED'].includes(analysisJob.stage)) return
@@ -216,19 +283,26 @@ export function MediaPoolExplorer({ onBack }: MediaPoolExplorerProps) {
         highlightConfig,
       })
       setAnalysisJob(job)
+      updateSetting("selectedAnalysisJobId", job.id)
+      setAnalysisJobs(await listAnalysisJobs())
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : String(reason))
     } finally {
       setAnalysisBusy(false)
     }
-  }, [highlightConfig, includeSubfolders, items, selectedFolder, selectedTimelineId, timelines])
+  }, [highlightConfig, includeSubfolders, items, selectedFolder, selectedTimelineId, timelines, updateSetting])
 
   const refreshJob = React.useCallback(async (operation: () => Promise<unknown>) => {
     if (!analysisJob) return
     setAnalysisBusy(true)
     try {
       await operation()
-      setAnalysisJob(await getAnalysisJob(analysisJob.id))
+      const [job, jobs] = await Promise.all([
+        getAnalysisJob(analysisJob.id),
+        listAnalysisJobs(),
+      ])
+      setAnalysisJob(job)
+      setAnalysisJobs(jobs)
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : String(reason))
     } finally {
@@ -341,6 +415,7 @@ export function MediaPoolExplorer({ onBack }: MediaPoolExplorerProps) {
   const highlights = React.useMemo(() => analysisJob?.assets.flatMap((asset) =>
     (asset.results.highlights ?? []).map((candidate) => ({ candidate, assetName: asset.asset.name })),
   ).sort((left, right) => right.candidate.totalScore - left.candidate.totalScore) ?? [], [analysisJob])
+  const analysisRunning = analysisJob !== null && !['READY_FOR_REVIEW', 'FAILED', 'CANCELLED'].includes(analysisJob.stage)
 
   const updateHighlightWeight = (key: keyof typeof highlightConfig.weights, raw: string) => {
     const value = Number(raw)
@@ -350,6 +425,29 @@ export function MediaPoolExplorer({ onBack }: MediaPoolExplorerProps) {
       weights: { ...current.weights, [key]: value },
     }))
   }
+
+  const applyBulkReview = React.useCallback((status: HighlightReviewStatus) => {
+    if (!analysisJob) return
+    setBulkReviewStatus(null)
+    void refreshJob(() => reviewAllHighlightCandidates(analysisJob.id, status))
+  }, [analysisJob, refreshJob])
+
+  const requestBulkReview = React.useCallback((status: HighlightReviewStatus) => {
+    const willOverwrite = status === 'pending'
+      ? highlights.some(({ candidate }) => candidate.reviewStatus !== 'pending')
+      : highlights.some(({ candidate }) => candidate.reviewStatus === (status === 'approved' ? 'rejected' : 'approved'))
+    if (willOverwrite) {
+      setBulkReviewStatus(status)
+      return
+    }
+    applyBulkReview(status)
+  }, [applyBulkReview, highlights])
+
+  const overwrittenCandidateCount = bulkReviewStatus === null ? 0 : highlights.filter(({ candidate }) =>
+    bulkReviewStatus === 'pending'
+      ? candidate.reviewStatus !== 'pending'
+      : candidate.reviewStatus === (bulkReviewStatus === 'approved' ? 'rejected' : 'approved'),
+  ).length
 
   return (
     <div className="flex h-full min-h-0 flex-col bg-background">
@@ -377,7 +475,52 @@ export function MediaPoolExplorer({ onBack }: MediaPoolExplorerProps) {
         </div>
       )}
 
-      <div className="grid min-h-0 flex-1 grid-cols-1 gap-3 overflow-auto p-3 md:grid-cols-[minmax(180px,0.7fr)_minmax(280px,1.3fr)_minmax(220px,1fr)]">
+      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+        <div className="px-3 pt-3">
+          <div className="flex flex-wrap items-end gap-2 rounded-lg border bg-card p-3">
+            <div className="min-w-[280px] flex-1">
+              <Label className="mb-1.5 flex items-center gap-2 text-xs text-muted-foreground">
+                <History className="size-4" />
+                {t("analysis.history.title")}
+              </Label>
+              <Select
+                value={analysisJob?.id}
+                disabled={historyLoading || analysisRunning || analysisJobs.length === 0}
+                onValueChange={(jobId) => void selectAnalysisJob(jobId)}
+              >
+                <SelectTrigger>
+                  <SelectValue placeholder={t(historyLoading ? "analysis.history.loading" : "analysis.history.empty")} />
+                </SelectTrigger>
+                <SelectContent>
+                  {analysisJobs.map((job) => (
+                    <SelectItem key={job.id} value={job.id}>
+                      {job.folderName} · {job.timelineName} · {new Date(job.createdAt).toLocaleString(i18n.language)} · {t(`analysis.stages.${job.stage}`)}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={historyLoading || analysisRunning}
+              onClick={() => void loadAnalysisHistory(analysisJob?.id)}
+            >
+              <RefreshCw className={cn("mr-2 size-4", historyLoading && "animate-spin")} />
+              {t("analysis.history.refresh")}
+            </Button>
+          </div>
+          {historyError && (
+            <div className="mt-2 flex flex-wrap items-center gap-2 rounded-md border border-destructive/40 bg-destructive/10 p-3 text-sm text-destructive">
+              <AlertCircle className="size-4 shrink-0" />
+              <span className="min-w-0 flex-1">{t("analysis.history.loadError")}: {historyError}</span>
+              <Button size="sm" variant="outline" onClick={() => void loadAnalysisHistory()}>
+                {t("analysis.history.retry")}
+              </Button>
+            </div>
+          )}
+        </div>
+        <div className="grid grid-cols-1 gap-3 p-3 md:h-[clamp(300px,45vh,560px)] md:grid-cols-[minmax(180px,0.7fr)_minmax(280px,1.3fr)_minmax(220px,1fr)]">
         <section className="flex min-h-[220px] flex-col overflow-hidden rounded-lg border bg-card">
           <div className="border-b p-3">
             <h2 className="text-sm font-semibold">{t("mediaExplorer.folders")}</h2>
@@ -516,7 +659,7 @@ export function MediaPoolExplorer({ onBack }: MediaPoolExplorerProps) {
             ) : <p className="text-muted-foreground">{t("mediaExplorer.selectSourceAndTimeline")}</p>}
           </div>
         </section>
-      </div>
+        </div>
       {analysisJob && (
         <section className="m-3 mt-0 rounded-lg border bg-card p-3 text-sm">
           <div className="flex flex-wrap items-center gap-2">
@@ -542,7 +685,11 @@ export function MediaPoolExplorer({ onBack }: MediaPoolExplorerProps) {
             {['READY_FOR_REVIEW', 'FAILED', 'CANCELLED'].includes(analysisJob.stage) && (
               <Button variant="ghost" size="sm" disabled={analysisBusy} onClick={() => void (async () => {
                 setAnalysisBusy(true)
-                try { await deleteAnalysisJob(analysisJob.id); setAnalysisJob(null) }
+                try {
+                  await deleteAnalysisJob(analysisJob.id)
+                  updateSetting("selectedAnalysisJobId", "")
+                  await loadAnalysisHistory("")
+                }
                 catch (reason) { setError(reason instanceof Error ? reason.message : String(reason)) }
                 finally { setAnalysisBusy(false) }
               })()}>
@@ -581,9 +728,29 @@ export function MediaPoolExplorer({ onBack }: MediaPoolExplorerProps) {
                   <RotateCcw className="mr-2 size-4" />{t("analysis.highlights.rescore")}
                 </Button>
               </div>
-              <div className="mt-3 flex items-center justify-between gap-2">
+              <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
                 <h3 className="font-medium">{t("analysis.highlights.title")}</h3>
-                <Badge variant="secondary">{highlights.length}</Badge>
+                <div className="flex flex-wrap items-center gap-2">
+                  <Badge variant="secondary">{highlights.length}</Badge>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={analysisBusy || highlights.length === 0}
+                    onClick={() => requestBulkReview('approved')}
+                  >{t("analysis.highlights.approveAll")}</Button>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={analysisBusy || highlights.length === 0}
+                    onClick={() => requestBulkReview('rejected')}
+                  >{t("analysis.highlights.rejectAll")}</Button>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    disabled={analysisBusy || highlights.length === 0}
+                    onClick={() => requestBulkReview('pending')}
+                  >{t("analysis.highlights.resetAll")}</Button>
+                </div>
               </div>
               {highlights.length === 0 ? (
                 <p className="mt-2 text-xs text-muted-foreground">{t("analysis.highlights.empty")}</p>
@@ -658,6 +825,25 @@ export function MediaPoolExplorer({ onBack }: MediaPoolExplorerProps) {
           ))}
         </section>
       )}
+      </div>
+      <AlertDialog open={bulkReviewStatus !== null} onOpenChange={(open) => { if (!open) setBulkReviewStatus(null) }}>
+        {bulkReviewStatus && (
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>{t(`analysis.highlights.confirm.${bulkReviewStatus}.title`)}</AlertDialogTitle>
+              <AlertDialogDescription>
+                {t(`analysis.highlights.confirm.${bulkReviewStatus}.description`, { count: overwrittenCandidateCount })}
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel>{t("common.cancel")}</AlertDialogCancel>
+              <AlertDialogAction onClick={() => applyBulkReview(bulkReviewStatus)}>
+                {t("analysis.highlights.confirm.action")}
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        )}
+      </AlertDialog>
     </div>
   )
 }

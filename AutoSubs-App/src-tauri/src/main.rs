@@ -465,6 +465,7 @@ fn main() {
             analysis_jobs::delete_analysis_job,
             analysis_jobs::rescore_analysis_job,
             analysis_jobs::review_highlight_candidate,
+            analysis_jobs::review_all_highlight_candidates,
         ])
         .build(tauri::generate_context!())
         .expect("error while building Tauri application")

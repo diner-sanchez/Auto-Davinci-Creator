@@ -364,6 +364,8 @@ export interface Settings {
     tourCompleted: boolean;
     lastSeenVersion: string;
     showEnglishOnlyModels: boolean;
+    lastWorkspace: "subtitles" | "media-pool";
+    selectedAnalysisJobId: string;
 
     // Survey notification settings
     timesDismissedSurvey: number;

@@ -10,6 +10,7 @@ const commands = [
   'start_analysis_job', 'list_analysis_jobs', 'get_analysis_job',
   'cancel_analysis_job', 'retry_analysis_job', 'delete_analysis_job',
   'rescore_analysis_job', 'review_highlight_candidate',
+  'review_all_highlight_candidates',
 ]
 
 for (const command of commands) {
