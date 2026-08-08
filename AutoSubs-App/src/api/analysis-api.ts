@@ -12,13 +12,16 @@ import type {
   HighlightConfig,
   HighlightReviewStatus,
   SequencePlan,
+  TimelinePreflight,
+  TimelineWriteMode,
+  TimelineWriteReceipt,
 } from '@/types'
 
 export interface StartAnalysisRequest {
   folderId: string
   folderName: string
-  timelineId: string
-  timelineName: string
+  timelineId?: string
+  timelineName?: string
   includeSubfolders: boolean
   assets: AnalysisAssetSnapshot[]
   config: AnalysisConfig
@@ -49,6 +52,25 @@ export const defaultHighlightConfig: HighlightConfig = {
 
 export function startAnalysisJob(request: StartAnalysisRequest): Promise<AnalysisJob> {
   return invoke('start_analysis_job', { request })
+}
+
+export function preflightSequenceTimeline(
+  jobId: string,
+  request: {
+    timelineName: string
+    mode: TimelineWriteMode
+    sourceTimelineId?: string
+    timelineFrameRate: number
+  },
+): Promise<TimelinePreflight> {
+  return invoke('preflight_sequence_timeline', { jobId, request })
+}
+
+export function publishSequenceTimeline(
+  jobId: string,
+  preflight: TimelinePreflight,
+): Promise<TimelineWriteReceipt> {
+  return invoke('publish_sequence_timeline', { jobId, preflight })
 }
 
 export function getAnalysisJob(jobId: string): Promise<AnalysisJob> {

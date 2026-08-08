@@ -1,6 +1,6 @@
 use analysis_engine::{
-    ANALYZER_VERSION, AnalysisConfig, AnalysisEvent, AnalysisJob, AnalysisStage, AnalysisStore,
-    EventKind, HighlightConfig, HighlightReviewStatus, MediaAssetSnapshot, StageRecord,
+    ANALYZER_VERSION, AnalysisConfig, AnalysisEvent, AnalysisHealth, AnalysisJob, AnalysisStage,
+    AnalysisStore, EventKind, HighlightConfig, HighlightReviewStatus, MediaAssetSnapshot, StageRecord,
     TranscriptResult, TranscriptSpan, TranscriptWord, analyze_pcm, fingerprint,
     parse_ffmpeg_scene_scores, semantic_segments, stage_input_hash,
 };
@@ -18,7 +18,12 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
+use std::time::Duration;
 use tauri::{AppHandle, Emitter, Manager, Runtime};
+use timeline_engine::{
+    TimelineClipInput, TimelinePreflight, TimelinePreflightRequest, TimelineWriteMode,
+    TimelineWriteReceipt, build_preflight,
+};
 use uuid::Uuid;
 
 use crate::transcription_api::FrontendTranscribeOptions;
@@ -38,6 +43,15 @@ impl AnalysisManager {
         let cache = app.path().app_cache_dir().map_err(|e| e.to_string())?;
         let store = AnalysisStore::new(&data, cache).map_err(|e| e.to_string())?;
         let archetypes = ArchetypeStore::new(&data).map_err(|e| e.code().to_string())?;
+        let repaired_backups = store
+            .repair_non_finite_audio_jobs()
+            .map_err(|e| e.to_string())?;
+        for backup in &repaired_backups {
+            tracing::warn!(
+                backup = %backup.display(),
+                "repaired legacy analysis with non-finite audio; original preserved"
+            );
+        }
         let mut jobs = HashMap::new();
         let (stored_jobs, warnings) = store.list_jobs_with_warnings().map_err(|e| e.to_string())?;
         for warning in &warnings {
@@ -50,6 +64,7 @@ impl AnalysisManager {
         let mut discarded_drafts = 0;
         let mut cleanup_failures = 0;
         for mut job in stored_jobs {
+            let upgraded = job.upgrade_to_current_schema();
             if should_discard_unsaved_job(&job) {
                 match store.delete_job(job.id) {
                     Ok(()) => {
@@ -78,6 +93,8 @@ impl AnalysisManager {
                 job.cancel_requested = false;
                 job.updated_at = Utc::now();
                 store.save_job(&job).map_err(|e| e.to_string())?;
+            } else if upgraded {
+                store.save_job(&job).map_err(|e| e.to_string())?;
             }
             jobs.insert(job.id, job);
         }
@@ -85,6 +102,7 @@ impl AnalysisManager {
             restored_jobs = jobs.len(),
             discarded_drafts,
             cleanup_failures,
+            repaired_jobs = repaired_backups.len(),
             load_warnings = warnings.len(),
             "analysis history initialized"
         );
@@ -103,7 +121,9 @@ impl AnalysisManager {
 pub struct StartAnalysisRequest {
     pub folder_id: String,
     pub folder_name: String,
+    #[serde(default)]
     pub timeline_id: String,
+    #[serde(default)]
     pub timeline_name: String,
     pub include_subfolders: bool,
     pub assets: Vec<MediaAssetSnapshot>,
@@ -119,6 +139,7 @@ pub struct AnalysisJobSummary {
     pub id: Uuid,
     pub folder_name: String,
     pub timeline_name: String,
+    pub health: AnalysisHealth,
     pub stage: AnalysisStage,
     pub progress: f32,
     pub asset_count: usize,
@@ -136,6 +157,7 @@ impl From<&AnalysisJob> for AnalysisJobSummary {
             id: job.id,
             folder_name: job.folder_name.clone(),
             timeline_name: job.timeline_name.clone(),
+            health: job.health,
             stage: job.stage,
             progress: job.progress,
             asset_count: job.assets.len(),
@@ -176,9 +198,6 @@ pub async fn start_analysis_job<R: Runtime>(
 ) -> Result<AnalysisJob, String> {
     if request.folder_id.trim().is_empty() {
         return Err("analysis_folder_required".into());
-    }
-    if request.timeline_id.trim().is_empty() {
-        return Err("analysis_timeline_required".into());
     }
     if request.assets.is_empty() {
         return Err("analysis_no_assets".into());
@@ -512,6 +531,100 @@ pub fn replace_sequence_item(
     })
 }
 
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TimelinePublishRequest {
+    pub timeline_name: String,
+    #[serde(default = "default_timeline_write_mode")]
+    pub mode: TimelineWriteMode,
+    #[serde(default)]
+    pub source_timeline_id: Option<String>,
+    pub timeline_frame_rate: f64,
+}
+
+fn default_timeline_write_mode() -> TimelineWriteMode {
+    TimelineWriteMode::New
+}
+
+fn build_job_timeline_preflight(
+    manager: &AnalysisManager,
+    job_id: Uuid,
+    request: TimelinePublishRequest,
+) -> Result<TimelinePreflight, String> {
+    let job = get_job(manager, job_id)?;
+    if job.stage != AnalysisStage::ReadyForReview {
+        return Err("timeline_job_not_ready".into());
+    }
+    let plan = job.sequence_plan.as_ref().ok_or("timeline_sequence_missing")?;
+    let assets: HashMap<_, _> = job.assets.iter()
+        .map(|asset| (asset.asset.id.as_str(), &asset.asset))
+        .collect();
+    let mut sequence_items = plan.items.iter().collect::<Vec<_>>();
+    sequence_items.sort_by_key(|item| item.order);
+    let clips = sequence_items.into_iter().map(|item| {
+        let asset = assets.get(item.asset_id.as_str()).ok_or("timeline_asset_missing")?;
+        Ok(TimelineClipInput {
+            sequence_item_id: item.id.clone(),
+            media_pool_item_id: asset.resolve_id.clone(),
+            source_name: asset.name.clone(),
+            start_seconds: item.start,
+            end_seconds: item.end,
+            source_frame_rate: asset.frame_rate.unwrap_or(request.timeline_frame_rate),
+        })
+    }).collect::<Result<Vec<_>, String>>()?;
+    build_preflight(TimelinePreflightRequest {
+        timeline_name: request.timeline_name,
+        mode: request.mode,
+        source_timeline_id: request.source_timeline_id,
+        timeline_frame_rate: request.timeline_frame_rate,
+        sequence_revision: plan.revision,
+        sequence_complete: plan.complete,
+        clips,
+    }).map_err(|error| error.code().to_string())
+}
+
+#[tauri::command]
+pub fn preflight_sequence_timeline(
+    state: tauri::State<'_, AnalysisManager>,
+    job_id: Uuid,
+    request: TimelinePublishRequest,
+) -> Result<TimelinePreflight, String> {
+    build_job_timeline_preflight(&state, job_id, request)
+}
+
+#[tauri::command]
+pub async fn publish_sequence_timeline(
+    state: tauri::State<'_, AnalysisManager>,
+    job_id: Uuid,
+    preflight: TimelinePreflight,
+) -> Result<TimelineWriteReceipt, String> {
+    let current = build_job_timeline_preflight(&state, job_id, TimelinePublishRequest {
+        timeline_name: preflight.timeline_name.clone(),
+        mode: preflight.mode,
+        source_timeline_id: preflight.source_timeline_id.clone(),
+        timeline_frame_rate: preflight.timeline_frame_rate,
+    })?;
+    if current.token != preflight.token {
+        return Err("timeline_preflight_stale".into());
+    }
+
+    let body = crate::resolve_bridge::send_resolve_payload(
+        serde_json::json!({ "func": "CreateSequenceTimeline", "preflight": current }),
+        Duration::from_secs(30),
+    ).await?;
+    let value: serde_json::Value = serde_json::from_str(&body)
+        .map_err(|error| format!("timeline_invalid_resolve_response: {error}"))?;
+    if value.get("error").and_then(serde_json::Value::as_bool) == Some(true) {
+        let code = value.get("code").and_then(serde_json::Value::as_str)
+            .unwrap_or("timeline_write_failed");
+        let detail = value.get("detail").and_then(serde_json::Value::as_str)
+            .or_else(|| value.get("message").and_then(serde_json::Value::as_str));
+        return Err(detail.map_or_else(|| code.to_string(), |detail| format!("{code}: {detail}")));
+    }
+    serde_json::from_value(value)
+        .map_err(|error| format!("timeline_invalid_write_receipt: {error}"))
+}
+
 fn detected_sequence_language(job: &AnalysisJob) -> Result<String, String> {
     let detected = job
         .assets
@@ -806,6 +919,11 @@ async fn run_job<R: Runtime>(
     };
     update_job(&manager, job_id, |job| {
         job.stage = final_stage;
+        job.health = if succeeded > 0 {
+            AnalysisHealth::Healthy
+        } else {
+            AnalysisHealth::Failed
+        };
         job.progress = 100.0;
         job.updated_at = Utc::now();
         job.completed_at = Some(job.updated_at);
@@ -1071,7 +1189,7 @@ async fn run_asset<R: Runtime>(
         70.0,
     )?;
     let preprocess_record = get_record(manager, job_id, index, AnalysisStage::Preprocessing)?;
-    let audio_hash = stage_input_hash(&fp, &serde_json::json!({"windowMs":config.audio_window_ms,"silenceDb":config.silence_threshold_db,"minimumSilenceMs":config.minimum_silence_ms}), "audio-features-v1", &[&preprocess_record]).map_err(|e| e.to_string())?;
+    let audio_hash = stage_input_hash(&fp, &serde_json::json!({"windowMs":config.audio_window_ms,"silenceDb":config.silence_threshold_db,"minimumSilenceMs":config.minimum_silence_ms}), "audio-features-v2", &[&preprocess_record]).map_err(|e| e.to_string())?;
     let audio = if !config.force
         && asset_dir.join("audio.json").is_file()
         && valid_record(
@@ -1087,34 +1205,7 @@ async fn run_asset<R: Runtime>(
             .map_err(|e| e.to_string())?
     } else {
         let started = Instant::now();
-        let args = vec![
-            "-nostdin".into(),
-            "-hide_banner".into(),
-            "-loglevel".into(),
-            "error".into(),
-            "-i".into(),
-            normalized.to_string_lossy().into_owned(),
-            "-f".into(),
-            "f32le".into(),
-            "-ac".into(),
-            "1".into(),
-            "-ar".into(),
-            "16000".into(),
-            "-".into(),
-        ];
-        let (success, _, stdout, stderr) = crate::audio_preprocess::run_ffmpeg(app, &args)
-            .await
-            .map_err(|e| e.to_string())?;
-        if !success {
-            return Err(format!(
-                "analysis_audio_decode_failed: {}",
-                String::from_utf8_lossy(&stderr)
-            ));
-        }
-        let samples: Vec<f32> = stdout
-            .chunks_exact(4)
-            .map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]]))
-            .collect();
+        let samples = crate::audio_preprocess::read_normalized_pcm16(&normalized)?;
         let result = analyze_pcm(
             &samples,
             16000,

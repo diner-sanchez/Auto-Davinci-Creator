@@ -235,7 +235,8 @@ fn trigger_install_update(state: tauri::State<InstallSignal>) {
 fn create_main_window(app: &tauri::AppHandle) -> tauri::Result<tauri::WebviewWindow> {
     tauri::WebviewWindowBuilder::new(app, "main", tauri::WebviewUrl::App("index.html".into()))
         .title("AutoSubs")
-        .inner_size(750.0, 700.0)
+        .inner_size(1100.0, 760.0)
+        .min_inner_size(720.0, 640.0)
         .decorations(true)
         .accept_first_mouse(true)
         .visible(false)
@@ -476,6 +477,8 @@ fn main() {
             analysis_jobs::generate_sequence_plan,
             analysis_jobs::update_sequence_plan,
             analysis_jobs::replace_sequence_item,
+            analysis_jobs::preflight_sequence_timeline,
+            analysis_jobs::publish_sequence_timeline,
         ])
         .build(tauri::generate_context!())
         .expect("error while building Tauri application")

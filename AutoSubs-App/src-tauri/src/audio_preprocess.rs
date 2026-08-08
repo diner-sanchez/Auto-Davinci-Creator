@@ -1,6 +1,6 @@
 use eyre::{bail, Result};
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use tauri::{AppHandle, Runtime};
 use tauri_plugin_shell::ShellExt;
 use tokio::process::Command as TokioCommand;
@@ -18,8 +18,17 @@ pub async fn extract_audio_peaks(
     let count = count.clamp(10, 2000);
     let input_path = expand_tilde(&input);
     
-    let args = build_ffmpeg_args(&input_path);
-    let (success, _code, stdout, stderr) = run_ffmpeg(&app, &args).await
+    // `tauri-plugin-shell::Command::output` is line-oriented and appends a
+    // newline byte to every stdout event. Binary PCM must therefore travel
+    // through a file, never through that API.
+    let temporary = tempfile::Builder::new()
+        .prefix("autosubs-waveform-")
+        .suffix(".s16le")
+        .tempfile()
+        .map_err(|e| format!("failed to create waveform buffer: {e}"))?;
+    let output_path = temporary.path().to_string_lossy().into_owned();
+    let args = build_ffmpeg_args(&input_path, &output_path);
+    let (success, _code, _stdout, stderr) = run_ffmpeg(&app, &args).await
         .map_err(|e| format!("ffmpeg execution failed: {}", e))?;
     
     if !success {
@@ -27,7 +36,9 @@ pub async fn extract_audio_peaks(
         return Err(format!("ffmpeg failed: {}", stderr_str));
     }
     
-    let samples = convert_pcm_to_f32(&stdout);
+    let pcm = fs::read(temporary.path())
+        .map_err(|e| format!("failed to read waveform buffer: {e}"))?;
+    let samples = convert_pcm_to_f32(&pcm);
     if samples.is_empty() {
         return Ok(vec![0.0; count]);
     }
@@ -36,7 +47,7 @@ pub async fn extract_audio_peaks(
     Ok(normalize_peaks(peaks))
 }
 
-fn build_ffmpeg_args(input_path: &str) -> Vec<String> {
+fn build_ffmpeg_args(input_path: &str, output_path: &str) -> Vec<String> {
     vec![
         "-nostdin".to_string(),
         "-hide_banner".to_string(),
@@ -55,8 +66,36 @@ fn build_ffmpeg_args(input_path: &str) -> Vec<String> {
         "pcm_s16le".to_string(),
         "-f".to_string(),
         "s16le".to_string(),
-        "-".to_string(),
+        "-y".to_string(),
+        output_path.to_string(),
     ]
+}
+
+/// Reads the normalized mono 16 kHz PCM16 WAV produced by [`normalize`].
+/// This file-based path is intentionally independent of shell stdout so PCM
+/// bytes cannot be modified by line framing.
+pub fn read_normalized_pcm16(path: &Path) -> std::result::Result<Vec<f32>, String> {
+    let mut reader = hound::WavReader::open(path)
+        .map_err(|e| format!("analysis_audio_read_failed: {e}"))?;
+    let spec = reader.spec();
+    if spec.channels != 1
+        || spec.sample_rate != 16_000
+        || spec.bits_per_sample != 16
+        || spec.sample_format != hound::SampleFormat::Int
+    {
+        return Err(format!(
+            "analysis_audio_format_invalid: expected mono 16000 Hz PCM16, got {} channels, {} Hz, {} bits, {:?}",
+            spec.channels, spec.sample_rate, spec.bits_per_sample, spec.sample_format
+        ));
+    }
+    reader
+        .samples::<i16>()
+        .map(|sample| {
+            sample
+                .map(|value| value as f32 / i16::MAX as f32)
+                .map_err(|e| format!("analysis_audio_read_failed: {e}"))
+        })
+        .collect()
 }
 
 fn convert_pcm_to_f32(pcm_data: &[u8]) -> Vec<f32> {

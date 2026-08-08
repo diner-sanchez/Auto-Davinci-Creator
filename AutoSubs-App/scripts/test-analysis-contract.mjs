@@ -15,6 +15,7 @@ const commands = [
   'list_archetypes', 'save_archetype', 'duplicate_archetype',
   'import_archetype', 'export_archetype', 'delete_archetype',
   'generate_sequence_plan', 'update_sequence_plan', 'replace_sequence_item',
+  'preflight_sequence_timeline', 'publish_sequence_timeline',
 ]
 
 for (const command of commands) {
@@ -26,6 +27,12 @@ if (!backend.includes('"analysis-job-event"')) throw new Error('Analysis event i
 if (frontend.includes('127.0.0.1:56002')) throw new Error('Analysis frontend must not call the Lua server')
 if (!explorer.includes('saveCurrentAnalysis')) throw new Error('Explicit analysis save action is missing')
 if (!explorer.includes('deleteConfirmationOpen')) throw new Error('Analysis deletion must require confirmation')
+if (!explorer.includes('selectedAssetIds')) throw new Error('Explicit media selection is missing')
+const audioPreprocess = fs.readFileSync(path.join(root, 'src-tauri/src/audio_preprocess.rs'), 'utf8')
+const analysisEngine = fs.readFileSync(path.join(root, 'src-tauri/crates/analysis-engine/src/lib.rs'), 'utf8')
+if (audioPreprocess.includes('.stdout(')) throw new Error('Raw PCM must never travel through shell stdout events')
+if (!analysisEngine.includes('repair_non_finite_audio_jobs')) throw new Error('Legacy non-finite repair is missing')
+if (!analysisEngine.includes('validate_finite_numbers')) throw new Error('Finite-number persistence guard is missing')
 
 const localesDir = path.join(root, 'src/i18n/locales')
 const locales = fs.readdirSync(localesDir).filter((name) => fs.existsSync(path.join(localesDir, name, 'translation.json')))

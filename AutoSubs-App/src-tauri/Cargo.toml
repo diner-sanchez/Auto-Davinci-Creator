@@ -4,6 +4,7 @@ members = [
   "crates/analysis-engine",
   "crates/archetype-engine",
   "crates/highlight-engine",
+  "crates/timeline-engine",
   "crates/diarize",
   "crates/transcription-engine",
 ]
@@ -55,6 +56,8 @@ transcription-engine = { path = "crates/transcription-engine", default-features 
 analysis-engine = { path = "crates/analysis-engine" }
 archetype-engine = { path = "crates/archetype-engine" }
 highlight-engine = { path = "crates/highlight-engine" }
+timeline-engine = { path = "crates/timeline-engine" }
+hound = "3.5"
 
 # Core utilities
 eyre = "0.6"

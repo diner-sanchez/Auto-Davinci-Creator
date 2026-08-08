@@ -279,6 +279,7 @@ dependencies = [
  "dirs 5.0.1",
  "eyre",
  "highlight-engine",
+ "hound",
  "once_cell",
  "reqwest 0.11.27",
  "serde",
@@ -297,6 +298,7 @@ dependencies = [
  "tauri-plugin-store",
  "tauri-plugin-updater",
  "tempfile",
+ "timeline-engine",
  "tokio",
  "tracing",
  "tracing-appender",
@@ -5873,6 +5875,15 @@ checksum = "2e70e4c5a0e0a8a4823ad65dfe1a6930e4f4d756dcd9dd7939022b5e8c501215"
 dependencies = [
  "num-conv",
  "time-core",
+]
+
+[[package]]
+name = "timeline-engine"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "sha2",
 ]
 
 [[package]]

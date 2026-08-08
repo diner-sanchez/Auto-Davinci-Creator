@@ -12,16 +12,22 @@ const api = read('src/api/analysis-api.ts')
 const explorer = read('src/components/media-pool/media-pool-explorer.tsx')
 const panel = read('src/components/media-pool/sequence-planner-panel.tsx')
 const engine = read('src-tauri/crates/archetype-engine/src/lib.rs')
+const timelineEngine = read('src-tauri/crates/timeline-engine/src/lib.rs')
+const lua = read('src-tauri/resources/modules/autosubs_core.lua')
 
 if (!cargo.includes('crates/archetype-engine')) throw new Error('archetype-engine is not a workspace member')
 if (!cargo.includes('archetype-engine = { path = "crates/archetype-engine" }')) {
   throw new Error('archetype-engine is not wired as a local dependency')
+}
+if (!cargo.includes('timeline-engine = { path = "crates/timeline-engine" }')) {
+  throw new Error('timeline-engine is not wired as a local dependency')
 }
 
 const commands = [
   'list_archetypes', 'save_archetype', 'duplicate_archetype',
   'import_archetype', 'export_archetype', 'delete_archetype',
   'generate_sequence_plan', 'update_sequence_plan', 'replace_sequence_item',
+  'preflight_sequence_timeline', 'publish_sequence_timeline',
 ]
 for (const command of commands) {
   if (!main.includes(`analysis_jobs::${command}`)) throw new Error(`Tauri command not registered: ${command}`)
@@ -44,9 +50,24 @@ const editorCapabilities = [
   ['items.filter', 'removal'],
   ['replaceSequenceItem', 'replacement'],
   ['updateSequencePlan', 'Rust-backed persistence'],
+  ['preflightSequenceTimeline', 'timeline preflight'],
+  ['publishSequenceTimeline', 'confirmed Resolve publication'],
 ]
 for (const [token, capability] of editorCapabilities) {
   if (!panel.includes(token)) throw new Error(`Sequence editor lacks ${capability}`)
+}
+
+for (const [token, invariant] of [
+  ['TimelineWriteMode', 'explicit new/duplicate mode'],
+  ['timeline_preflight_stale', 'stale preflight protection'],
+  ['timeline_sequence_incomplete', 'non-blocking incomplete warning'],
+  ['Sha256', 'deterministic preflight token'],
+]) {
+  const combined = `${timelineEngine}\n${backend}`
+  if (!combined.includes(token)) throw new Error(`Timeline engine lacks ${invariant}`)
+}
+for (const token of ['CreateSequenceTimeline', '[INCOMPLETO]', 'find_media_pool_item_by_id', 'AppendToTimeline']) {
+  if (!lua.includes(token)) throw new Error(`Resolve timeline writer lacks ${token}`)
 }
 
 const invariants = [

@@ -78,12 +78,12 @@ import type {
   HighlightReviewStatus,
 } from "@/types"
 
-interface MediaPoolExplorerProps {
-  onBack: () => void
-}
-
 const isAnalysisTerminal = (stage: AnalysisJob['stage']) =>
   ['READY_FOR_REVIEW', 'FAILED', 'CANCELLED'].includes(stage)
+
+const isEligibleAnalysisItem = (item: MediaPoolItem) =>
+  item.eligible && !item.offline && Boolean(item.filePath) &&
+  (item.kind === "video" || item.kind === "audio" || item.kind === "compound")
 
 function parseMediaDuration(value: string, frameRate: string): number {
   const numeric = Number(value)
@@ -157,7 +157,7 @@ function MediaKindIcon({ item }: { item: MediaPoolItem }) {
   return <FileQuestion className={className} />
 }
 
-export function MediaPoolExplorer({ onBack }: MediaPoolExplorerProps) {
+export function MediaPoolExplorer() {
   const { t, i18n } = useTranslation()
   const savedIncludeSubfolders = useSettingsStore((state) => state.includeMediaPoolSubfolders)
   const updateSetting = useSettingsStore((state) => state.updateSetting)
@@ -167,6 +167,7 @@ export function MediaPoolExplorer({ onBack }: MediaPoolExplorerProps) {
   const [selectedTimelineId, setSelectedTimelineId] = React.useState("")
   const [timelines, setTimelines] = React.useState<ResolveTimeline[]>([])
   const [items, setItems] = React.useState<MediaPoolItem[]>([])
+  const [selectedAssetIds, setSelectedAssetIds] = React.useState<Set<string>>(() => new Set())
   const [selectedItem, setSelectedItem] = React.useState<MediaPoolItem | null>(null)
   const [includeSubfolders, setIncludeSubfolders] = React.useState(savedIncludeSubfolders)
   const [query, setQuery] = React.useState("")
@@ -263,11 +264,9 @@ export function MediaPoolExplorer({ onBack }: MediaPoolExplorerProps) {
   }, [analysisJob?.id])
 
   const beginAnalysis = React.useCallback(async (force: boolean) => {
-    if (!selectedFolder || !selectedTimelineId) return
+    if (!selectedFolder) return
     const timeline = timelines.find((candidate) => candidate.id === selectedTimelineId)
-    if (!timeline) return
-    const assets = items.filter((item) => item.eligible && !item.offline && item.filePath &&
-      (item.kind === "video" || item.kind === "audio" || item.kind === "compound")).map((item) => ({
+    const assets = items.filter((item) => selectedAssetIds.has(item.id) && isEligibleAnalysisItem(item)).map((item) => ({
         id: item.id,
         resolveId: item.id,
         name: item.name,
@@ -286,8 +285,8 @@ export function MediaPoolExplorer({ onBack }: MediaPoolExplorerProps) {
       const job = await startAnalysisJob({
         folderId: selectedFolder.id,
         folderName: selectedFolder.name,
-        timelineId: timeline.id,
-        timelineName: timeline.name,
+        timelineId: timeline?.id ?? "",
+        timelineName: timeline?.name ?? "",
         includeSubfolders,
         assets,
         config: { ...defaultAnalysisConfig, force },
@@ -304,7 +303,7 @@ export function MediaPoolExplorer({ onBack }: MediaPoolExplorerProps) {
     } finally {
       setAnalysisBusy(false)
     }
-  }, [highlightConfig, includeSubfolders, items, selectedFolder, selectedTimelineId, t, timelines, updateSetting])
+  }, [highlightConfig, includeSubfolders, items, selectedAssetIds, selectedFolder, selectedTimelineId, t, timelines, updateSetting])
 
   const refreshJob = React.useCallback(async (operation: () => Promise<unknown>) => {
     if (!analysisJob) return
@@ -439,7 +438,10 @@ export function MediaPoolExplorer({ onBack }: MediaPoolExplorerProps) {
     setSelectedItem(null)
     getFolderContents(selectedFolder.id, includeSubfolders)
       .then((response) => {
-        if (!cancelled) setItems(response.items)
+        if (!cancelled) {
+          setItems(response.items)
+          setSelectedAssetIds(new Set(response.items.filter(isEligibleAnalysisItem).map((item) => item.id)))
+        }
       })
       .catch((reason) => {
         if (!cancelled) setError(reason instanceof Error ? reason.message : String(reason))
@@ -473,6 +475,11 @@ export function MediaPoolExplorer({ onBack }: MediaPoolExplorerProps) {
       `${item.name} ${item.filePath} ${item.kind}`.toLocaleLowerCase().includes(normalized),
     )
   }, [items, query])
+  const eligibleItems = React.useMemo(() => items.filter(isEligibleAnalysisItem), [items])
+  const selectedEligibleCount = React.useMemo(
+    () => eligibleItems.filter((item) => selectedAssetIds.has(item.id)).length,
+    [eligibleItems, selectedAssetIds],
+  )
 
   const highlights = React.useMemo(() => analysisJob?.assets.flatMap((asset) =>
     (asset.results.highlights ?? []).map((candidate) => ({ candidate, assetName: asset.asset.name })),
@@ -514,7 +521,6 @@ export function MediaPoolExplorer({ onBack }: MediaPoolExplorerProps) {
   return (
     <div className="flex h-full min-h-0 flex-col bg-background">
       <header className="flex items-center gap-3 border-b px-4 py-3">
-        <Button variant="ghost" size="sm" onClick={onBack}>{t("navigation.subtitles")}</Button>
         <div className="min-w-0 flex-1">
           <h1 className="truncate text-base font-semibold">{t("mediaExplorer.title")}</h1>
           <p className="truncate text-xs text-muted-foreground">
@@ -525,8 +531,8 @@ export function MediaPoolExplorer({ onBack }: MediaPoolExplorerProps) {
           <RefreshCw className={cn("mr-2 size-4", loading && "animate-spin")} />
           {t("mediaExplorer.refresh")}
         </Button>
-        <Button size="sm" onClick={() => void beginAnalysis(false)} disabled={analysisBusy || !validation?.valid}>
-          {t("analysis.analyzeFolder")}
+        <Button size="sm" onClick={() => void beginAnalysis(false)} disabled={analysisBusy || selectedEligibleCount === 0}>
+          {t("analysis.analyzeSelection", { count: selectedEligibleCount })}
         </Button>
       </header>
 
@@ -614,7 +620,31 @@ export function MediaPoolExplorer({ onBack }: MediaPoolExplorerProps) {
           <div className="border-b p-3">
             <div className="flex items-center justify-between gap-2">
               <h2 className="truncate text-sm font-semibold">{selectedFolder?.name ?? t("mediaExplorer.files")}</h2>
-              <Badge variant="secondary">{items.length}</Badge>
+              <Badge variant="secondary">
+                {t("mediaExplorer.selectedCount", { selected: selectedEligibleCount, total: eligibleItems.length })}
+              </Badge>
+            </div>
+            <div className="mt-2 flex items-center gap-2">
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                className="h-7"
+                disabled={eligibleItems.length === 0 || selectedEligibleCount === eligibleItems.length}
+                onClick={() => setSelectedAssetIds(new Set(eligibleItems.map((item) => item.id)))}
+              >
+                {t("mediaExplorer.selectAll")}
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                className="h-7"
+                disabled={selectedEligibleCount === 0}
+                onClick={() => setSelectedAssetIds(new Set())}
+              >
+                {t("mediaExplorer.clearSelection")}
+              </Button>
             </div>
             <div className="relative mt-2">
               <Search className="absolute left-2.5 top-2.5 size-4 text-muted-foreground" />
@@ -632,24 +662,39 @@ export function MediaPoolExplorer({ onBack }: MediaPoolExplorerProps) {
             ) : visibleItems.length === 0 ? (
               <p className="p-3 text-sm text-muted-foreground">{t("mediaExplorer.emptyFolder")}</p>
             ) : visibleItems.map((item) => (
-              <button
+              <div
                 key={item.id}
-                type="button"
-                onClick={() => setSelectedItem(item)}
                 className={cn(
-                  "flex w-full items-center gap-2 rounded-md px-2 py-2 text-left hover:bg-muted",
+                  "flex w-full items-center gap-2 rounded-md px-2 py-1 hover:bg-muted",
                   selectedItem?.id === item.id && "bg-primary/10",
                 )}
               >
-                <MediaKindIcon item={item} />
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate text-sm">{item.name}</span>
-                  <span className="block truncate text-xs text-muted-foreground">
-                    {[item.kind, item.duration, item.resolution].filter(Boolean).join(" · ")}
+                <Checkbox
+                  checked={selectedAssetIds.has(item.id)}
+                  disabled={!isEligibleAnalysisItem(item)}
+                  aria-label={t("mediaExplorer.toggleFile", { name: item.name })}
+                  onCheckedChange={(checked) => setSelectedAssetIds((current) => {
+                    const next = new Set(current)
+                    if (checked === true) next.add(item.id)
+                    else next.delete(item.id)
+                    return next
+                  })}
+                />
+                <button
+                  type="button"
+                  onClick={() => setSelectedItem(item)}
+                  className="flex min-w-0 flex-1 items-center gap-2 py-1 text-left"
+                >
+                  <MediaKindIcon item={item} />
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-sm">{item.name}</span>
+                    <span className="block truncate text-xs text-muted-foreground">
+                      {[item.kind, item.duration, item.resolution].filter(Boolean).join(" · ")}
+                    </span>
                   </span>
-                </span>
-                {item.offline && <Badge variant="destructive">{t("mediaExplorer.offline")}</Badge>}
-              </button>
+                  {item.offline && <Badge variant="destructive">{t("mediaExplorer.offline")}</Badge>}
+                </button>
+              </div>
             ))}
           </div>
           <div className="max-h-[42%] overflow-auto border-t p-3 text-xs">

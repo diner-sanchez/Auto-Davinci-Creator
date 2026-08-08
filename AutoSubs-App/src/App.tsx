@@ -1,6 +1,6 @@
 // App.tsx
 import { ThemeProvider, useTheme } from "@/components/providers/theme-provider"
-import { Moon, Sun } from "lucide-react"
+import { Captions, Moon, Sun, WandSparkles } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import React from "react"
 import { TranscriptionPanel } from "@/components/transcription/transcription-panel"
@@ -47,6 +47,7 @@ export function ThemeToggle() {
 }
 
 function AppContentBody() {
+  const { t } = useTranslation()
   const workspace = useSettingsStore((state) => state.lastWorkspace)
   const updateSetting = useSettingsStore((state) => state.updateSetting)
   const changeWorkspace = React.useCallback((next: "subtitles" | "media-pool") => {
@@ -303,9 +304,43 @@ function AppContentBody() {
   return (
     <TooltipProvider>
       <div className="flex flex-col h-screen overflow-hidden bg-background relative">
-        {workspace === "media-pool" ? (
-          <MediaPoolExplorer onBack={() => changeWorkspace("subtitles")} />
-        ) : (
+        <header className="flex shrink-0 items-center gap-3 border-b bg-card/80 px-3 py-2 backdrop-blur">
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-sm font-semibold">AutoSubs</p>
+          </div>
+          <nav
+            aria-label={t("navigation.workspaceSwitcher")}
+            className="flex items-center rounded-lg border bg-muted/50 p-1"
+          >
+            <Button
+              type="button"
+              size="sm"
+              variant={workspace === "media-pool" ? "secondary" : "ghost"}
+              className="h-8 gap-2"
+              aria-current={workspace === "media-pool" ? "page" : undefined}
+              onClick={() => changeWorkspace("media-pool")}
+            >
+              <WandSparkles className="size-4" />
+              {t("navigation.editorial")}
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant={workspace === "subtitles" ? "secondary" : "ghost"}
+              className="h-8 gap-2"
+              aria-current={workspace === "subtitles" ? "page" : undefined}
+              onClick={() => changeWorkspace("subtitles")}
+            >
+              <Captions className="size-4" />
+              {t("navigation.subtitles")}
+            </Button>
+          </nav>
+          <ThemeToggle />
+        </header>
+        <div className="min-h-0 flex-1">
+          {workspace === "media-pool" ? (
+            <MediaPoolExplorer />
+          ) : (
           <>
           {/* Main Content Area with Resizable Panels */}
           <div ref={mainContentRef} className="flex-1 min-h-0 pb-0 relative">
@@ -368,7 +403,8 @@ function AppContentBody() {
           </div>
 
           </>
-        )}
+          )}
+        </div>
 
           {showGettingStarted && <GettingStartedOverlay />}
           {showWhatsNew && <WhatsNewDialog />}

@@ -7,6 +7,8 @@ import {
   Lock,
   RefreshCw,
   Save,
+  Send,
+  ShieldCheck,
   Trash2,
   Unlock,
 } from "lucide-react"
@@ -19,6 +21,8 @@ import {
   generateSequencePlan,
   importArchetype,
   listArchetypes,
+  preflightSequenceTimeline,
+  publishSequenceTimeline,
   replaceSequenceItem,
   saveArchetype,
   updateSequencePlan,
@@ -43,6 +47,9 @@ import type {
   NarrativeRole,
   SequenceItem,
   SequencePlan,
+  TimelinePreflight,
+  TimelineWriteMode,
+  TimelineWriteReceipt,
 } from "@/types"
 
 const roles: NarrativeRole[] = [
@@ -102,6 +109,14 @@ export function SequencePlannerPanel({ job, busy, onJobOperation }: SequencePlan
   const [duplicateName, setDuplicateName] = React.useState("")
   const [libraryBusy, setLibraryBusy] = React.useState(false)
   const [message, setMessage] = React.useState("")
+  const [timelineName, setTimelineName] = React.useState(() =>
+    t("analysis.sequence.publish.defaultName", { name: job.folderName }),
+  )
+  const [writeMode, setWriteMode] = React.useState<TimelineWriteMode>("NEW")
+  const [preflight, setPreflight] = React.useState<TimelinePreflight | null>(null)
+  const [receipt, setReceipt] = React.useState<TimelineWriteReceipt | null>(null)
+  const [publishBusy, setPublishBusy] = React.useState(false)
+  const [publishError, setPublishError] = React.useState("")
 
   const reloadArchetypes = React.useCallback(async (preferredId?: string) => {
     setLibraryBusy(true)
@@ -219,12 +234,52 @@ export function SequencePlannerPanel({ job, busy, onJobOperation }: SequencePlan
   ), [job.assets])
 
   const plan = job.sequencePlan
+  const timelineFrameRate = job.assets.find((asset) => asset.asset.frameRate)?.asset.frameRate ?? 30
   const minimumDuration = selected
     ? Math.ceil(selected.targetDurationSeconds * (1 - selected.durationTolerance))
     : 10
   const maximumDuration = selected
     ? Math.floor(selected.targetDurationSeconds * (1 + selected.durationTolerance))
     : 600
+
+  React.useEffect(() => {
+    setPreflight(null)
+    setReceipt(null)
+  }, [job.id, plan?.revision, timelineName, writeMode])
+
+  const runPreflight = React.useCallback(async () => {
+    if (!plan) return
+    setPublishBusy(true)
+    setPublishError("")
+    setReceipt(null)
+    try {
+      setPreflight(await preflightSequenceTimeline(job.id, {
+        timelineName: timelineName.trim(),
+        mode: writeMode,
+        sourceTimelineId: writeMode === "DUPLICATE" ? job.timelineId : undefined,
+        timelineFrameRate,
+      }))
+    } catch (reason) {
+      setPreflight(null)
+      setPublishError(String(reason))
+    } finally {
+      setPublishBusy(false)
+    }
+  }, [job.id, job.timelineId, plan, timelineFrameRate, timelineName, writeMode])
+
+  const publishTimeline = React.useCallback(async () => {
+    if (!preflight) return
+    setPublishBusy(true)
+    setPublishError("")
+    try {
+      setReceipt(await publishSequenceTimeline(job.id, preflight))
+      setPreflight(null)
+    } catch (reason) {
+      setPublishError(String(reason))
+    } finally {
+      setPublishBusy(false)
+    }
+  }, [job.id, preflight])
 
   return (
     <div className="mt-4 border-t pt-4">
@@ -438,6 +493,83 @@ export function SequencePlannerPanel({ job, busy, onJobOperation }: SequencePlan
             ))}
           </div>
         </div>
+      )}
+      {plan && (
+        <section className="mt-4 rounded-lg border border-primary/20 bg-primary/[0.03] p-3">
+          <div className="flex items-start gap-2">
+            <Send className="mt-0.5 size-4 text-primary" />
+            <div>
+              <h4 className="text-sm font-medium">{t("analysis.sequence.publish.title")}</h4>
+              <p className="text-xs text-muted-foreground">{t("analysis.sequence.publish.description")}</p>
+            </div>
+          </div>
+          <div className="mt-3 grid gap-2 md:grid-cols-[minmax(220px,1fr)_180px_auto]">
+            <Label className="text-xs">
+              <span className="mb-1 block text-muted-foreground">{t("analysis.sequence.publish.name")}</span>
+              <Input
+                value={timelineName}
+                disabled={publishBusy}
+                onChange={(event) => setTimelineName(event.target.value)}
+              />
+            </Label>
+            <Label className="text-xs">
+              <span className="mb-1 block text-muted-foreground">{t("analysis.sequence.publish.mode")}</span>
+              <Select value={writeMode} onValueChange={(value) => setWriteMode(value as TimelineWriteMode)} disabled={publishBusy}>
+                <SelectTrigger><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="NEW">{t("analysis.sequence.publish.newTimeline")}</SelectItem>
+                  {job.timelineId && <SelectItem value="DUPLICATE">{t("analysis.sequence.publish.duplicateTimeline")}</SelectItem>}
+                </SelectContent>
+              </Select>
+            </Label>
+            <Button
+              className="self-end"
+              variant="outline"
+              disabled={publishBusy || !timelineName.trim() || plan.items.length === 0}
+              onClick={() => void runPreflight()}
+            >
+              <ShieldCheck className="mr-2 size-4" />{t("analysis.sequence.publish.preflight")}
+            </Button>
+          </div>
+          {preflight && (
+            <div className="mt-3 rounded-md border bg-background p-3 text-xs">
+              <p className="font-medium">{t("analysis.sequence.publish.preflightReady", {
+                clips: preflight.clips.length,
+                seconds: (preflight.totalFrames / preflight.timelineFrameRate).toFixed(1),
+              })}</p>
+              {preflight.warnings.map((warning) => (
+                <p key={warning} className="mt-1 text-amber-700 dark:text-amber-300">
+                  {t(`analysis.sequence.publish.warnings.${warning}`)}
+                </p>
+              ))}
+              <div className="mt-3 flex justify-end">
+                <Button disabled={publishBusy} onClick={() => void publishTimeline()}>
+                  <Send className="mr-2 size-4" />{t("analysis.sequence.publish.confirm")}
+                </Button>
+              </div>
+            </div>
+          )}
+          {receipt && (
+            <div className={cn(
+              "mt-3 rounded-md border p-3 text-xs",
+              receipt.status === "COMPLETED"
+                ? "border-emerald-500/40 bg-emerald-500/5 text-emerald-800 dark:text-emerald-300"
+                : "border-amber-500/40 bg-amber-500/5 text-amber-800 dark:text-amber-300",
+            )}>
+              <p className="font-medium">{t(`analysis.sequence.publish.receipt.${receipt.status.toLowerCase()}`, {
+                name: receipt.timelineName,
+                appended: receipt.appendedItems,
+                expected: receipt.expectedItems,
+              })}</p>
+              {receipt.detail && <p className="mt-1 break-all opacity-80">{receipt.detail}</p>}
+            </div>
+          )}
+          {publishError && (
+            <p className="mt-3 break-all rounded-md border border-destructive/40 bg-destructive/10 p-3 text-xs text-destructive">
+              {t("analysis.sequence.publish.error")}: {publishError}
+            </p>
+          )}
+        </section>
       )}
     </div>
   )

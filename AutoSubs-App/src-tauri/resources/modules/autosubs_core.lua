@@ -797,6 +797,140 @@ function ValidateExplorerSelection(folderId, timelineId, includeSubfolders)
     }
 end
 
+local function find_media_pool_item_by_id(folder, targetId)
+    for _, item in ipairs(call_table(folder, "GetClipList")) do
+        local id = tostring(call_or(item, "GetUniqueId", ""))
+        if id == "" then id = tostring(call_or(item, "GetMediaId", "")) end
+        if id == targetId then return item end
+    end
+    for _, child in ipairs(call_table(folder, "GetSubFolderList")) do
+        local item = find_media_pool_item_by_id(child, targetId)
+        if item then return item end
+    end
+    return nil
+end
+
+local function find_timeline_by_id(targetId)
+    for index = 1, project:GetTimelineCount() do
+        local timeline = project:GetTimelineByIndex(index)
+        if timeline and tostring(call_or(timeline, "GetUniqueId", "")) == targetId then
+            return timeline
+        end
+    end
+    return nil
+end
+
+-- Creates a new editorial timeline from a server-validated preflight. All media
+-- references are resolved before mutation. If Resolve only appends part of the
+-- plan, the result is deliberately kept and visibly marked INCOMPLETO.
+function CreateSequenceTimeline(preflight)
+    refresh_project()
+    if type(preflight) ~= "table" or type(preflight.clips) ~= "table" or #preflight.clips == 0 then
+        return make_error("Timeline preflight is empty", "timeline_sequence_empty")
+    end
+
+    local root = mediaPool:GetRootFolder()
+    local resolved = {}
+    for index, clip in ipairs(preflight.clips) do
+        local item = find_media_pool_item_by_id(root, tostring(clip.mediaPoolItemId or ""))
+        if not item then
+            return {
+                error = true,
+                code = "timeline_media_reference_missing",
+                message = "A Media Pool item no longer exists",
+                detail = tostring(clip.sourceName or clip.mediaPoolItemId or index)
+            }
+        end
+        table.insert(resolved, { source = clip, item = item })
+    end
+
+    local previous = project:GetCurrentTimeline()
+    local target = nil
+    if preflight.mode == "DUPLICATE" then
+        local source = find_timeline_by_id(tostring(preflight.sourceTimelineId or ""))
+        if not source then
+            return make_error("Timeline to duplicate no longer exists", "timeline_duplicate_source_missing")
+        end
+        local ok, duplicated = pcall(function()
+            return source:DuplicateTimeline(tostring(preflight.timelineName))
+        end)
+        if ok then target = duplicated end
+    else
+        target = mediaPool:CreateEmptyTimeline(tostring(preflight.timelineName))
+    end
+    if not target then
+        return make_error("Could not create timeline", "timeline_create_failed")
+    end
+    if not project:SetCurrentTimeline(target) then
+        pcall(function() target:SetName("[INCOMPLETO] " .. tostring(preflight.timelineName)) end)
+        return make_error("Could not activate created timeline", "timeline_activate_failed")
+    end
+
+    local baseFrame = tonumber(call_or(target, "GetStartFrame", 0)) or 0
+    if preflight.mode == "DUPLICATE" then
+        baseFrame = tonumber(call_or(target, "GetEndFrame", baseFrame)) or baseFrame
+    end
+    local clipInfos = {}
+    for _, entry in ipairs(resolved) do
+        table.insert(clipInfos, {
+            mediaPoolItem = entry.item,
+            startFrame = tonumber(entry.source.startFrame),
+            endFrame = tonumber(entry.source.endFrame),
+            recordFrame = baseFrame + tonumber(entry.source.recordFrame)
+        })
+    end
+
+    local appended = {}
+    local appendOk, appendResult = pcall(function()
+        return mediaPool:AppendToTimeline(clipInfos)
+    end)
+    local detail = nil
+    if appendOk and type(appendResult) == "table" then
+        appended = appendResult
+    elseif not appendOk then
+        detail = tostring(appendResult)
+    else
+        detail = "AppendToTimeline returned no items"
+    end
+
+    local expected = #clipInfos
+    local actual = #appended
+    local complete = actual == expected
+    for index = 1, actual do
+        local source = resolved[index] and resolved[index].source or nil
+        if source then
+            pcall(function()
+                target:AddMarker(
+                    tonumber(source.recordFrame) or 0,
+                    "Blue",
+                    "AutoSubs " .. tostring(index),
+                    tostring(source.sourceName or ""),
+                    math.max(1, tonumber(source.durationFrames) or 1),
+                    tostring(preflight.token or "")
+                )
+            end)
+        end
+    end
+
+    local finalName = tostring(call_or(target, "GetName", preflight.timelineName))
+    if not complete then
+        finalName = "[INCOMPLETO] " .. tostring(preflight.timelineName)
+        pcall(function() target:SetName(finalName) end)
+        if previous then pcall(function() project:SetCurrentTimeline(previous) end) end
+        if not detail then detail = "Resolve appended " .. tostring(actual) .. " of " .. tostring(expected) .. " items" end
+    end
+
+    return {
+        preflightToken = tostring(preflight.token or ""),
+        timelineId = tostring(call_or(target, "GetUniqueId", "")),
+        timelineName = finalName,
+        status = complete and "COMPLETED" or "INCOMPLETE",
+        appendedItems = actual,
+        expectedItems = expected,
+        detail = detail
+    }
+end
+
 -- Get a list of possible output tracks for subtitles
 get_video_tracks = function()
     local tracks = {}
@@ -2450,6 +2584,9 @@ function StartServer()
                                 print("[AutoSubs Server] Validating Media Pool selection...")
                                 body = safe_json(ValidateExplorerSelection(data.folderId, data.timelineId,
                                     data.includeSubfolders))
+                            elseif data.func == "CreateSequenceTimeline" then
+                                print("[AutoSubs Server] Creating editorial sequence timeline...")
+                                body = safe_json(CreateSequenceTimeline(data.preflight))
                             elseif data.func == "GetTemplates" then
                                 print("[AutoSubs Server] Retrieving Templates...")
                                 local templates = GetTemplates()

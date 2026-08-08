@@ -299,6 +299,42 @@ export interface SequencePlan {
     items: SequenceItem[];
 }
 
+export type TimelineWriteMode = 'NEW' | 'DUPLICATE';
+
+export interface ResolvedTimelineClip {
+    order: number;
+    sequenceItemId: string;
+    mediaPoolItemId: string;
+    sourceName: string;
+    startFrame: number;
+    endFrame: number;
+    recordFrame: number;
+    durationFrames: number;
+}
+
+export interface TimelinePreflight {
+    token: string;
+    timelineName: string;
+    mode: TimelineWriteMode;
+    sourceTimelineId: string | null;
+    timelineFrameRate: number;
+    sequenceRevision: number;
+    sequenceComplete: boolean;
+    totalFrames: number;
+    clips: ResolvedTimelineClip[];
+    warnings: string[];
+}
+
+export interface TimelineWriteReceipt {
+    preflightToken: string;
+    timelineId: string;
+    timelineName: string;
+    status: 'COMPLETED' | 'INCOMPLETE';
+    appendedItems: number;
+    expectedItems: number;
+    detail?: string;
+}
+
 export interface AssetAnalysis {
     asset: AnalysisAssetSnapshot;
     stage: AnalysisStage;
@@ -320,6 +356,13 @@ export interface AnalysisJob {
     folderName: string;
     timelineId: string;
     timelineName: string;
+    sourceSelection?: {
+        folderId: string;
+        folderName: string;
+        includeSubfolders: boolean;
+        assetIds: string[];
+    };
+    health?: 'HEALTHY' | 'REPAIRING' | 'REPAIR_REQUIRED' | 'FAILED';
     includeSubfolders: boolean;
     config: AnalysisConfig;
     highlightConfig: HighlightConfig;
@@ -341,6 +384,7 @@ export interface AnalysisJobSummary {
     id: string;
     folderName: string;
     timelineName: string;
+    health?: 'HEALTHY' | 'REPAIRING' | 'REPAIR_REQUIRED' | 'FAILED';
     stage: AnalysisStage;
     progress: number;
     assetCount: number;

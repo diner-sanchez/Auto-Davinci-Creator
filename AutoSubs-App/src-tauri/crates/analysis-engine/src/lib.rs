@@ -8,7 +8,7 @@ use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 use uuid::Uuid;
 
-pub const SCHEMA_VERSION: u32 = 1;
+pub const SCHEMA_VERSION: u32 = 2;
 pub const ANALYZER_VERSION: &str = env!("CARGO_PKG_VERSION");
 const PARTIAL_HASH_BYTES: u64 = 1024 * 1024;
 
@@ -92,6 +92,16 @@ pub enum MediaKind {
 
 impl MediaAssetSnapshot {
     pub fn validate_local(&self) -> Result<(), AnalysisError> {
+        if !self.duration_seconds.is_finite()
+            || self.duration_seconds < 0.0
+            || self.frame_rate.is_some_and(|rate| !rate.is_finite() || rate <= 0.0)
+        {
+            return Err(AnalysisError::typed(
+                "analysis_asset_numeric_invalid",
+                Some(self.id.clone()),
+                false,
+            ));
+        }
         if !self.online {
             return Err(AnalysisError::typed("analysis_asset_offline", None, false));
         }
@@ -407,8 +417,23 @@ pub fn analyze_pcm(
         .enumerate()
         .map(|(i, chunk)| {
             let start = i * window_samples;
-            let rms = (chunk.iter().map(|v| v * v).sum::<f32>() / chunk.len() as f32).sqrt();
-            let peak = chunk.iter().map(|v| v.abs()).fold(0.0_f32, f32::max);
+            // Decode boundaries are untrusted. A single non-finite or wildly
+            // out-of-range value must not poison persisted JSON with nulls.
+            let sanitized = chunk.iter().map(|value| {
+                if value.is_finite() {
+                    value.clamp(-1.0, 1.0)
+                } else {
+                    0.0
+                }
+            });
+            let values = sanitized.collect::<Vec<_>>();
+            let mean_square = values
+                .iter()
+                .map(|value| f64::from(*value) * f64::from(*value))
+                .sum::<f64>()
+                / values.len() as f64;
+            let rms = mean_square.sqrt() as f32;
+            let peak = values.iter().map(|v| v.abs()).fold(0.0_f32, f32::max);
             let db = if rms > 0.0 {
                 20.0 * rms.log10()
             } else {
@@ -702,7 +727,11 @@ pub struct AnalysisJob {
     pub id: Uuid,
     pub folder_id: String,
     pub folder_name: String,
+    #[serde(default)]
+    pub source_selection: Option<AnalysisSourceSelection>,
+    #[serde(default)]
     pub timeline_id: String,
+    #[serde(default)]
     pub timeline_name: String,
     pub include_subfolders: bool,
     pub config: AnalysisConfig,
@@ -719,12 +748,34 @@ pub struct AnalysisJob {
     pub updated_at: DateTime<Utc>,
     pub completed_at: Option<DateTime<Utc>>,
     pub cancel_requested: bool,
+    #[serde(default)]
+    pub health: AnalysisHealth,
     #[serde(default = "legacy_analysis_job_is_saved")]
     pub is_saved: bool,
     #[serde(default)]
     pub saved_at: Option<DateTime<Utc>>,
     #[serde(default)]
     pub assets: Vec<AssetAnalysis>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct AnalysisSourceSelection {
+    pub folder_id: String,
+    pub folder_name: String,
+    pub include_subfolders: bool,
+    #[serde(default)]
+    pub asset_ids: Vec<String>,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum AnalysisHealth {
+    #[default]
+    Healthy,
+    Repairing,
+    RepairRequired,
+    Failed,
 }
 
 fn legacy_analysis_job_is_saved() -> bool {
@@ -745,8 +796,14 @@ impl AnalysisJob {
         Self {
             schema_version: SCHEMA_VERSION,
             id: Uuid::new_v4(),
-            folder_id,
-            folder_name,
+            folder_id: folder_id.clone(),
+            folder_name: folder_name.clone(),
+            source_selection: Some(AnalysisSourceSelection {
+                folder_id: folder_id.clone(),
+                folder_name: folder_name.clone(),
+                include_subfolders,
+                asset_ids: assets.iter().map(|asset| asset.id.clone()).collect(),
+            }),
             timeline_id,
             timeline_name,
             include_subfolders,
@@ -761,6 +818,7 @@ impl AnalysisJob {
             updated_at: now,
             completed_at: None,
             cancel_requested: false,
+            health: AnalysisHealth::Healthy,
             is_saved: false,
             saved_at: None,
             assets: assets
@@ -797,6 +855,71 @@ impl AnalysisJob {
         }
         Ok(())
     }
+
+
+    pub fn upgrade_to_current_schema(&mut self) -> bool {
+        let mut changed = false;
+        if self.schema_version < SCHEMA_VERSION {
+            self.schema_version = SCHEMA_VERSION;
+            changed = true;
+        }
+        if self.source_selection.is_none() {
+            self.source_selection = Some(AnalysisSourceSelection {
+                folder_id: self.folder_id.clone(),
+                folder_name: self.folder_name.clone(),
+                include_subfolders: self.include_subfolders,
+                asset_ids: self.assets.iter().map(|asset| asset.asset.id.clone()).collect(),
+            });
+            changed = true;
+        }
+        changed
+    }
+
+    pub fn validate_finite_numbers(&self) -> Result<(), AnalysisError> {
+        let invalid = !self.progress.is_finite()
+            || self.assets.iter().any(|asset| {
+                !asset.progress.is_finite()
+                    || !asset.asset.duration_seconds.is_finite()
+                    || asset.asset.frame_rate.is_some_and(|rate| !rate.is_finite())
+                    || asset.results.audio.as_ref().is_some_and(|audio| {
+                        audio.windows.iter().any(|window| {
+                            !window.start.is_finite()
+                                || !window.end.is_finite()
+                                || !window.rms.is_finite()
+                                || !window.peak.is_finite()
+                                || !window.db.is_finite()
+                        })
+                    })
+                    || asset.results.highlights.as_ref().is_some_and(|highlights| {
+                        highlights.iter().any(|candidate| {
+                            !candidate.start.is_finite()
+                                || !candidate.end.is_finite()
+                                || !candidate.total_score.is_finite()
+                                || !candidate.text_score.is_finite()
+                                || !candidate.audio_score.is_finite()
+                                || !candidate.quality_score.is_finite()
+                                || !candidate.confidence.is_finite()
+                        })
+                    })
+            })
+            || self.sequence_plan.as_ref().is_some_and(|plan| {
+                !plan.target_duration_seconds.is_finite()
+                    || !plan.total_duration_seconds.is_finite()
+                    || plan.items.iter().any(|item| {
+                        !item.start.is_finite()
+                            || !item.end.is_finite()
+                            || !item.score.is_finite()
+                    })
+            });
+        if invalid {
+            return Err(AnalysisError::typed(
+                "analysis_non_finite_number",
+                Some(self.id.to_string()),
+                true,
+            ));
+        }
+        Ok(())
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -826,6 +949,7 @@ pub enum EventKind {
 pub struct AnalysisStore {
     jobs_dir: PathBuf,
     assets_dir: PathBuf,
+    backups_dir: PathBuf,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -841,11 +965,14 @@ impl AnalysisStore {
     ) -> Result<Self, AnalysisError> {
         let jobs_dir = app_data_dir.as_ref().join("analysis/v1/jobs");
         let assets_dir = app_cache_dir.as_ref().join("analysis/v1/assets");
+        let backups_dir = app_data_dir.as_ref().join("analysis/v1/backups");
         fs::create_dir_all(&jobs_dir)?;
         fs::create_dir_all(&assets_dir)?;
+        fs::create_dir_all(&backups_dir)?;
         Ok(Self {
             jobs_dir,
             assets_dir,
+            backups_dir,
         })
     }
     pub fn jobs_dir(&self) -> &Path {
@@ -857,6 +984,7 @@ impl AnalysisStore {
         Ok(path)
     }
     pub fn save_job(&self, job: &AnalysisJob) -> Result<(), AnalysisError> {
+        job.validate_finite_numbers()?;
         atomic_json(&self.jobs_dir.join(format!("{}.json", job.id)), job)
     }
     pub fn save_job_verified(&self, job: &AnalysisJob) -> Result<AnalysisJob, AnalysisError> {
@@ -878,6 +1006,79 @@ impl AnalysisStore {
     }
     pub fn list_jobs(&self) -> Result<Vec<AnalysisJob>, AnalysisError> {
         Ok(self.list_jobs_with_warnings()?.0)
+    }
+
+    /// Repairs the legacy corruption caused by transporting raw PCM through
+    /// tauri-plugin-shell's line-oriented stdout collector. serde_json encoded
+    /// the resulting NaN/Infinity values as null, so typed loading fails before
+    /// the normal worker can invalidate the stage. Back up first, then retain
+    /// valid preprocessing/transcription/shot data and queue audio+derivatives.
+    pub fn repair_non_finite_audio_jobs(&self) -> Result<Vec<PathBuf>, AnalysisError> {
+        let mut repaired = Vec::new();
+        for entry in fs::read_dir(&self.jobs_dir)? {
+            let path = entry?.path();
+            if path.extension().is_none_or(|extension| extension != "json") {
+                continue;
+            }
+            let mut value: serde_json::Value = serde_json::from_reader(File::open(&path)?)?;
+            let Some(assets) = value.get_mut("assets").and_then(|value| value.as_array_mut()) else {
+                continue;
+            };
+            let mut affected = false;
+            for asset in assets {
+                let invalid_audio = asset
+                    .pointer("/results/audio/windows")
+                    .and_then(|value| value.as_array())
+                    .is_some_and(|windows| windows.iter().any(|window| {
+                        ["rms", "peak", "db"]
+                            .iter()
+                            .any(|field| window.get(field).is_some_and(serde_json::Value::is_null))
+                    }));
+                if !invalid_audio {
+                    continue;
+                }
+                affected = true;
+                if let Some(results) = asset.get_mut("results").and_then(|value| value.as_object_mut()) {
+                    results.insert("audio".into(), serde_json::Value::Null);
+                    results.insert("segments".into(), serde_json::Value::Null);
+                    results.insert("highlights".into(), serde_json::Value::Null);
+                }
+                if let Some(stages) = asset.get_mut("stages").and_then(|value| value.as_object_mut()) {
+                    for stage in ["AUDIO_ANALYSIS", "SEMANTIC_SEGMENTATION", "HIGHLIGHT_SCORING"] {
+                        stages.remove(stage);
+                    }
+                }
+                if let Some(object) = asset.as_object_mut() {
+                    object.insert("stage".into(), serde_json::Value::String("QUEUED".into()));
+                    object.insert("progress".into(), serde_json::json!(0.0));
+                    object.insert("errorCode".into(), serde_json::Value::Null);
+                    object.insert("errorDetail".into(), serde_json::Value::Null);
+                }
+            }
+            if !affected {
+                continue;
+            }
+
+            let backup = self.backups_dir.join(format!(
+                "{}-pre-finite-audio-{}.json",
+                path.file_stem().unwrap_or_default().to_string_lossy(),
+                Utc::now().timestamp_millis()
+            ));
+            fs::copy(&path, &backup)?;
+            if let Some(object) = value.as_object_mut() {
+                object.insert("schemaVersion".into(), serde_json::json!(SCHEMA_VERSION));
+                object.insert("stage".into(), serde_json::Value::String("QUEUED".into()));
+                object.insert("progress".into(), serde_json::json!(0.0));
+                object.insert("completedAt".into(), serde_json::Value::Null);
+                object.insert("cancelRequested".into(), serde_json::Value::Bool(false));
+                object.insert("health".into(), serde_json::Value::String("repairing".into()));
+                object.insert("sequencePlan".into(), serde_json::Value::Null);
+                object.insert("updatedAt".into(), serde_json::json!(Utc::now()));
+            }
+            atomic_json(&path, &value)?;
+            repaired.push(backup);
+        }
+        Ok(repaired)
     }
     pub fn list_jobs_with_warnings(
         &self,
@@ -1053,6 +1254,23 @@ mod tests {
     }
 
     #[test]
+    fn audio_features_sanitize_non_finite_and_out_of_range_samples() {
+        let result = analyze_pcm(
+            &[f32::NAN, f32::INFINITY, f32::NEG_INFINITY, 4.0, -4.0, 0.5],
+            6,
+            1_000,
+            -40.0,
+            100,
+        );
+        assert_eq!(result.windows.len(), 1);
+        let window = &result.windows[0];
+        assert!(window.rms.is_finite());
+        assert!(window.peak.is_finite());
+        assert!(window.db.is_finite());
+        assert!(window.peak <= 1.0);
+    }
+
+    #[test]
     fn parses_ffmpeg_metadata_lines() {
         let log = "[Parsed_metadata] frame:1 pts:10 pts_time:0.4\n[Parsed_metadata] lavfi.scene_score=0.421";
         assert_eq!(
@@ -1129,6 +1347,86 @@ mod tests {
     }
 
     #[test]
+    fn persistence_rejects_non_finite_numbers_before_writing() {
+        let root = std::env::temp_dir().join(format!("analysis-engine-test-{}", Uuid::new_v4()));
+        let store = AnalysisStore::new(root.join("data"), root.join("cache")).unwrap();
+        let mut job = AnalysisJob::new(
+            "f".into(),
+            "folder".into(),
+            "".into(),
+            "".into(),
+            false,
+            AnalysisConfig::default(),
+            vec![],
+        );
+        job.progress = f32::NAN;
+        let error = store.save_job(&job).unwrap_err();
+        assert_eq!(error.code(), "analysis_non_finite_number");
+        assert!(!store.jobs_dir().join(format!("{}.json", job.id)).exists());
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn corrupted_audio_json_is_backed_up_and_queued_for_repair() {
+        let root = std::env::temp_dir().join(format!("analysis-repair-test-{}", Uuid::new_v4()));
+        let store = AnalysisStore::new(root.join("data"), root.join("cache")).unwrap();
+        let asset = MediaAssetSnapshot {
+            id: "asset-1".into(),
+            resolve_id: "resolve-1".into(),
+            name: "clip.mov".into(),
+            path: root.join("clip.mov"),
+            folder_id: "folder".into(),
+            folder_path: "/folder".into(),
+            kind: MediaKind::Video,
+            online: true,
+            duration_seconds: 10.0,
+            frame_rate: Some(30.0),
+            properties: BTreeMap::new(),
+        };
+        let job = AnalysisJob::new(
+            "folder".into(),
+            "Folder".into(),
+            "".into(),
+            "".into(),
+            false,
+            AnalysisConfig::default(),
+            vec![asset],
+        );
+        let mut value = serde_json::to_value(&job).unwrap();
+        value["stage"] = serde_json::json!("READY_FOR_REVIEW");
+        value["assets"][0]["stage"] = serde_json::json!("READY_FOR_REVIEW");
+        value["assets"][0]["results"]["audio"] = serde_json::json!({
+            "windows": [{ "start": 0.0, "end": 0.1, "rms": null, "peak": 1.0, "db": null }],
+            "silences": []
+        });
+        value["assets"][0]["results"]["segments"] = serde_json::json!([]);
+        value["assets"][0]["results"]["highlights"] = serde_json::json!([]);
+        value["assets"][0]["stages"] = serde_json::json!({
+            "AUDIO_ANALYSIS": {},
+            "SEMANTIC_SEGMENTATION": {},
+            "HIGHLIGHT_SCORING": {}
+        });
+        fs::write(
+            store.jobs_dir().join(format!("{}.json", job.id)),
+            serde_json::to_vec_pretty(&value).unwrap(),
+        )
+        .unwrap();
+
+        let backups = store.repair_non_finite_audio_jobs().unwrap();
+        assert_eq!(backups.len(), 1);
+        assert!(backups[0].is_file());
+        let repaired = store.load_job(job.id).unwrap();
+        assert_eq!(repaired.schema_version, SCHEMA_VERSION);
+        assert_eq!(repaired.health, AnalysisHealth::Repairing);
+        assert_eq!(repaired.stage, AnalysisStage::Queued);
+        assert!(repaired.assets[0].results.audio.is_none());
+        assert!(repaired.assets[0].results.segments.is_none());
+        assert!(repaired.assets[0].results.highlights.is_none());
+        assert!(!repaired.assets[0].stages.contains_key(&AnalysisStage::AudioAnalysis));
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
     fn legacy_jobs_are_retained_as_saved() {
         let job = AnalysisJob::new(
             "f".into(),
@@ -1147,12 +1445,17 @@ mod tests {
         object.remove("savedAt");
         object.remove("archetypeSelection");
         object.remove("sequencePlan");
+        object.remove("sourceSelection");
+        object.remove("health");
+        object.insert("schemaVersion".into(), serde_json::json!(1));
         let restored: AnalysisJob = serde_json::from_value(value).unwrap();
 
         assert!(restored.is_saved);
         assert!(restored.saved_at.is_none());
         assert!(restored.archetype_selection.is_none());
         assert!(restored.sequence_plan.is_none());
+        assert!(restored.source_selection.is_none());
+        assert_eq!(restored.health, AnalysisHealth::Healthy);
     }
 
     #[test]

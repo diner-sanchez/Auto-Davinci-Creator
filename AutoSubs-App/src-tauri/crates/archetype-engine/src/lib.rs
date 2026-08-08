@@ -1479,6 +1479,11 @@ pub fn validate_sequence_plan(
         if candidate.review_status == CandidateReviewStatus::Rejected
             || candidate.asset_id != item.asset_id
             || candidate.source_path != item.source_path
+            || !candidate.start.is_finite()
+            || !candidate.end.is_finite()
+            || !candidate.existing_score.is_finite()
+            || !item.start.is_finite()
+            || !item.end.is_finite()
             || (candidate.start - item.start).abs() > 0.001
             || (candidate.end - item.end).abs() > 0.001
             || item.end <= item.start
@@ -1491,7 +1496,11 @@ pub fn validate_sequence_plan(
         }
     }
     let total: f64 = plan.items.iter().map(|item| item.end - item.start).sum();
-    if (total - plan.total_duration_seconds).abs() > 0.001 {
+    if !plan.total_duration_seconds.is_finite()
+        || !plan.target_duration_seconds.is_finite()
+        || !total.is_finite()
+        || (total - plan.total_duration_seconds).abs() > 0.001
+    {
         return Err(ArchetypeError::typed(
             "sequence_duration_total_invalid",
             None,
