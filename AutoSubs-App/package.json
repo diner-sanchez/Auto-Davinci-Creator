@@ -1,7 +1,7 @@
 {
   "name": "autosubs",
   "private": true,
-  "version": "3.8.0",
+  "version": "3.8.1-beta.1",
   "type": "module",
   "scripts": {
     "dev": "npm run dev:win",
@@ -9,6 +9,8 @@
     "build:web": "tsc && vite build",
     "test:media-explorer": "node scripts/test-media-explorer-contract.mjs",
     "test:analysis": "node scripts/test-analysis-contract.mjs",
+    "test:sequencing": "node scripts/test-sequencing-contract.mjs",
+    "test:windows-installer": "node scripts/test-windows-installer-contract.mjs",
     "build:tauri-prep": "npm run build:web",
     "preview": "vite preview",
     "tauri": "tauri",

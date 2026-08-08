@@ -218,6 +218,87 @@ export interface HighlightCandidate {
     reviewStatus: HighlightReviewStatus;
 }
 
+export type AspectRatio = '16:9' | '9:16' | '1:1';
+
+export type NarrativeRole =
+    | 'problem' | 'proposal' | 'evidence' | 'commitment' | 'benefit' | 'invitation'
+    | 'call_to_action' | 'context' | 'position' | 'impact' | 'hook' | 'closing';
+
+export type VisualSignal = 'location' | 'audience' | 'arrival' | 'movement' | 'reactions';
+
+export interface ArchetypeSlot {
+    id: string;
+    role: NarrativeRole;
+    required: boolean;
+    minDurationSeconds: number;
+    idealDurationSeconds: number;
+    maxDurationSeconds: number;
+    weight: number;
+    requiredSignals: NarrativeRole[];
+    visualSignal: VisualSignal | null;
+    maxCuts: number;
+}
+
+export interface ArchetypeDefinition {
+    schemaVersion: number;
+    id: string;
+    name: string;
+    description: string;
+    builtIn: boolean;
+    targetDurationSeconds: number;
+    durationTolerance: number;
+    defaultFormat: AspectRatio;
+    supportedFormats: AspectRatio[];
+    weights: {
+        existingScore: number;
+        narrativeCompatibility: number;
+        durationFit: number;
+        sourceDiversity: number;
+        repetitionPenalty: number;
+        approvalPriority: number;
+    };
+    maxTotalCuts: number;
+    slots: ArchetypeSlot[];
+    transitions: Array<{ from: NarrativeRole; to: NarrativeRole; weight: number }>;
+}
+
+export interface ArchetypeSelection {
+    archetypeId: string;
+    targetDurationSeconds: number;
+    format: AspectRatio;
+}
+
+export interface SequenceItem {
+    id: string;
+    slotId: string;
+    candidateId: string;
+    assetId: string;
+    sourcePath: string;
+    start: number;
+    end: number;
+    role: NarrativeRole;
+    score: number;
+    reasons: string[];
+    order: number;
+    manualState: 'automatic' | 'modified';
+    locked: boolean;
+}
+
+export interface SequencePlan {
+    schemaVersion: number;
+    id: string;
+    plannerVersion: string;
+    archetypeId: string;
+    targetDurationSeconds: number;
+    format: AspectRatio;
+    language: string;
+    revision: number;
+    complete: boolean;
+    totalDurationSeconds: number;
+    warnings: Array<{ code: string; slotId: string | null }>;
+    items: SequenceItem[];
+}
+
 export interface AssetAnalysis {
     asset: AnalysisAssetSnapshot;
     stage: AnalysisStage;
@@ -242,6 +323,8 @@ export interface AnalysisJob {
     includeSubfolders: boolean;
     config: AnalysisConfig;
     highlightConfig: HighlightConfig;
+    archetypeSelection?: ArchetypeSelection;
+    sequencePlan?: SequencePlan;
     stage: AnalysisStage;
     progress: number;
     attempts: number;

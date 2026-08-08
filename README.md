@@ -1,14 +1,17 @@
 # Auto-Davinci-Creator
 
-Aplicación local Windows x64 para generar, editar e insertar subtítulos en DaVinci Resolve. El producto usa React + Tauri, ejecuta transcripción y diarización localmente y se comunica con Resolve mediante HTTP loopback en `127.0.0.1:56002`.
+Aplicación editorial local para Windows x64 y DaVinci Resolve. Explora el Media Pool, ejecuta análisis reanudables, propone highlights explicables y prepara secuencias narrativas; también genera, edita e inserta subtítulos. React se comunica con Tauri por IPC, el análisis vive en crates Rust locales y solo el backend accede al puente Lua de Resolve por HTTP loopback.
 
 ## Alcance
 
 - Host único: DaVinci Resolve.
 - Plataforma de distribución: Windows x64.
-- Entrada de audio: pistas de la timeline activa.
-- Salida: documentos locales, SRT/TXT y escritura de subtítulos mediante el puente Lua existente.
-- Sin CLI, modo standalone, Adobe CEP ni paquetes macOS/Linux.
+- Entrada: timelines y activos seleccionados desde el Media Pool.
+- Análisis local persistente: transcripción, diarización, scoring de highlights y trabajos cancelables/reanudables.
+- Revisión editorial: aprobación/rechazo de candidatos y planificación determinista por arquetipo en español.
+- Salida actual: documentos locales, SRT/TXT y escritura de subtítulos mediante el puente Lua existente.
+- La secuencia se revisa y persiste, pero todavía no se escribe en una timeline; esa aplicación pertenece a la Fase 7.
+- Sin CLI, modo standalone, Adobe CEP ni paquetes para otras plataformas.
 
 ## Desarrollo
 
@@ -25,8 +28,8 @@ Para una compilación nativa reproducible consulte [CONTRIBUTING.md](CONTRIBUTIN
 ## Arquitectura
 
 ```text
-React -> Tauri IPC -> Rust -> HTTP 127.0.0.1:56002 -> Lua -> DaVinci Resolve
-                    -> crates locales de transcripción/diarización
+React -> Tauri IPC -> Rust -> crates locales de análisis
+                    -> HTTP 127.0.0.1:56002 -> Lua -> DaVinci Resolve
 ```
 
 La referencia del puente está en [Resolve-Integration/README.md](Resolve-Integration/README.md). La auditoría y las decisiones del fork están en [docs](docs).

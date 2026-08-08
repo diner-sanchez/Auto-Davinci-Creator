@@ -1,3 +1,4 @@
+use archetype_engine::{ArchetypeSelection, SequencePlan};
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -707,6 +708,10 @@ pub struct AnalysisJob {
     pub config: AnalysisConfig,
     #[serde(default)]
     pub highlight_config: HighlightConfig,
+    #[serde(default)]
+    pub archetype_selection: Option<ArchetypeSelection>,
+    #[serde(default)]
+    pub sequence_plan: Option<SequencePlan>,
     pub stage: AnalysisStage,
     pub progress: f32,
     pub attempts: u32,
@@ -747,6 +752,8 @@ impl AnalysisJob {
             include_subfolders,
             config,
             highlight_config: HighlightConfig::default(),
+            archetype_selection: None,
+            sequence_plan: None,
             stage: AnalysisStage::Discovered,
             progress: 0.0,
             attempts: 0,
@@ -1138,10 +1145,14 @@ mod tests {
         let object = value.as_object_mut().unwrap();
         object.remove("isSaved");
         object.remove("savedAt");
+        object.remove("archetypeSelection");
+        object.remove("sequencePlan");
         let restored: AnalysisJob = serde_json::from_value(value).unwrap();
 
         assert!(restored.is_saved);
         assert!(restored.saved_at.is_none());
+        assert!(restored.archetype_selection.is_none());
+        assert!(restored.sequence_plan.is_none());
     }
 
     #[test]

@@ -467,6 +467,15 @@ fn main() {
             analysis_jobs::rescore_analysis_job,
             analysis_jobs::review_highlight_candidate,
             analysis_jobs::review_all_highlight_candidates,
+            analysis_jobs::list_archetypes,
+            analysis_jobs::save_archetype,
+            analysis_jobs::duplicate_archetype,
+            analysis_jobs::import_archetype,
+            analysis_jobs::export_archetype,
+            analysis_jobs::delete_archetype,
+            analysis_jobs::generate_sequence_plan,
+            analysis_jobs::update_sequence_plan,
+            analysis_jobs::replace_sequence_item,
         ])
         .build(tauri::generate_context!())
         .expect("error while building Tauri application")

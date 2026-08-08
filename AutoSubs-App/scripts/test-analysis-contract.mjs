@@ -12,6 +12,9 @@ const commands = [
   'cancel_analysis_job', 'retry_analysis_job', 'delete_analysis_job',
   'rescore_analysis_job', 'review_highlight_candidate',
   'review_all_highlight_candidates',
+  'list_archetypes', 'save_archetype', 'duplicate_archetype',
+  'import_archetype', 'export_archetype', 'delete_archetype',
+  'generate_sequence_plan', 'update_sequence_plan', 'replace_sequence_item',
 ]
 
 for (const command of commands) {

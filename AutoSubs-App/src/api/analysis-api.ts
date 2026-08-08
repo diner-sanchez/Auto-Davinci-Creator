@@ -7,8 +7,11 @@ import type {
   AnalysisJob,
   AnalysisJobEvent,
   AnalysisJobSummary,
+  ArchetypeDefinition,
+  ArchetypeSelection,
   HighlightConfig,
   HighlightReviewStatus,
+  SequencePlan,
 } from '@/types'
 
 export interface StartAnalysisRequest {
@@ -89,6 +92,42 @@ export function reviewAllHighlightCandidates(
   status: HighlightReviewStatus,
 ): Promise<AnalysisJob> {
   return invoke('review_all_highlight_candidates', { jobId, status })
+}
+
+export function listArchetypes(): Promise<ArchetypeDefinition[]> {
+  return invoke('list_archetypes')
+}
+
+export function saveArchetype(definition: ArchetypeDefinition): Promise<ArchetypeDefinition> {
+  return invoke('save_archetype', { definition })
+}
+
+export function duplicateArchetype(archetypeId: string, name: string): Promise<ArchetypeDefinition> {
+  return invoke('duplicate_archetype', { archetypeId, name })
+}
+
+export function importArchetype(json: string): Promise<ArchetypeDefinition> {
+  return invoke('import_archetype', { json })
+}
+
+export function exportArchetype(archetypeId: string): Promise<string> {
+  return invoke('export_archetype', { archetypeId })
+}
+
+export function deleteArchetype(archetypeId: string): Promise<void> {
+  return invoke('delete_archetype', { archetypeId })
+}
+
+export function generateSequencePlan(jobId: string, selection: ArchetypeSelection): Promise<AnalysisJob> {
+  return invoke('generate_sequence_plan', { jobId, selection })
+}
+
+export function updateSequencePlan(jobId: string, plan: SequencePlan): Promise<AnalysisJob> {
+  return invoke('update_sequence_plan', { jobId, plan })
+}
+
+export function replaceSequenceItem(jobId: string, itemId: string): Promise<AnalysisJob> {
+  return invoke('replace_sequence_item', { jobId, itemId })
 }
 
 export function listenToAnalysisJobs(handler: (event: AnalysisJobEvent) => void): Promise<UnlistenFn> {

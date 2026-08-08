@@ -66,6 +66,7 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { cn } from "@/lib/utils"
+import { SequencePlannerPanel } from "@/components/media-pool/sequence-planner-panel"
 import { useSettingsStore } from "@/stores/settings-store"
 import type {
   ExplorerValidation,
@@ -296,11 +297,14 @@ export function MediaPoolExplorer({ onBack }: MediaPoolExplorerProps) {
       updateSetting("selectedAnalysisJobId", job.id)
       setAnalysisJobs(await listAnalysisJobs())
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : String(reason))
+      const code = reason instanceof Error ? reason.message : String(reason)
+      const sequenceKey = `analysis.sequence.errors.${code}`
+      const translated = t(sequenceKey)
+      setError(translated === sequenceKey ? code : translated)
     } finally {
       setAnalysisBusy(false)
     }
-  }, [highlightConfig, includeSubfolders, items, selectedFolder, selectedTimelineId, timelines, updateSetting])
+  }, [highlightConfig, includeSubfolders, items, selectedFolder, selectedTimelineId, t, timelines, updateSetting])
 
   const refreshJob = React.useCallback(async (operation: () => Promise<unknown>) => {
     if (!analysisJob) return
@@ -314,11 +318,14 @@ export function MediaPoolExplorer({ onBack }: MediaPoolExplorerProps) {
       setAnalysisJob(job)
       setAnalysisJobs(jobs)
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : String(reason))
+      const code = reason instanceof Error ? reason.message : String(reason)
+      const sequenceKey = `analysis.sequence.errors.${code}`
+      const translated = t(sequenceKey)
+      setError(translated === sequenceKey ? code : translated)
     } finally {
       setAnalysisBusy(false)
     }
-  }, [analysisJob])
+  }, [analysisJob, t])
 
   const saveCurrentAnalysis = React.useCallback(async () => {
     if (!analysisJob || analysisJob.stage !== 'READY_FOR_REVIEW' || analysisJob.isSaved) return
@@ -876,6 +883,11 @@ export function MediaPoolExplorer({ onBack }: MediaPoolExplorerProps) {
                   ))}
                 </div>
               )}
+              <SequencePlannerPanel
+                job={analysisJob}
+                busy={analysisBusy}
+                onJobOperation={refreshJob}
+              />
             </div>
           )}
           {analysisJob.assets.filter((asset) => asset.errorCode).map((asset) => (

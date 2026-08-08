@@ -26,12 +26,18 @@ React -> Tauri IPC -> Rust resolve_bridge -> HTTP localhost:56002 -> Lua -> Reso
 
 No añada métodos Resolve que no estén respaldados por documentación instalada o por el módulo Lua existente. Mantenga los errores cruzando el límite como `Result`/promesas rechazadas y actualice las ocho traducciones cuando cambie texto visible.
 
-## Verificación mínima
+## Verificaciones
+
+Los contratos rápidos comprueban el puente de análisis, el explorador, la secuenciación, la paridad de las ocho locales y el instalador NSIS:
 
 ```powershell
 npm run build:web
+npm run test:analysis
+npm run test:media-explorer
+npm run test:sequencing
+npm run test:windows-installer
 cargo test --workspace --no-default-features --features windows
 npm run build:win
 ```
 
-Los tests Cargo y el build nativo deben ejecutarse desde el entorno inicializado por `scripts/windows-build-common.ps1`.
+Antes de entregar, ejecute además `git diff --check`. Los tests Cargo y el build nativo deben ejecutarse desde el entorno inicializado por `scripts/windows-build-common.ps1`; el contrato del instalador valida que el paquete incluya de forma explícita recursos, FFmpeg, modelos y los hooks Windows esperados.

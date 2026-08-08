@@ -4,6 +4,11 @@ use analysis_engine::{
     TranscriptResult, TranscriptSpan, TranscriptWord, analyze_pcm, fingerprint,
     parse_ffmpeg_scene_scores, semantic_segments, stage_input_hash,
 };
+use archetype_engine::{
+    ArchetypeDefinition, ArchetypeSelection, ArchetypeStore, CandidateReviewStatus,
+    SequenceCandidate, SequencePlan, generate_sequence_plan as plan_sequence,
+    normalize_sequence_plan, replace_sequence_item as replace_planned_item, validate_sequence_plan,
+};
 use chrono::Utc;
 use highlight_engine::{SCORER_VERSION, rank_and_deduplicate, score_asset};
 use serde::{Deserialize, Serialize};
@@ -21,6 +26,7 @@ use crate::transcription_api::FrontendTranscribeOptions;
 #[derive(Clone)]
 pub struct AnalysisManager {
     store: Arc<AnalysisStore>,
+    archetypes: Arc<ArchetypeStore>,
     jobs: Arc<Mutex<HashMap<Uuid, AnalysisJob>>>,
     cancellations: Arc<Mutex<HashMap<Uuid, Arc<AtomicBool>>>>,
     worker_active: Arc<AtomicBool>,
@@ -30,7 +36,8 @@ impl AnalysisManager {
     pub fn initialize<R: Runtime>(app: &AppHandle<R>) -> Result<Self, String> {
         let data = app.path().app_data_dir().map_err(|e| e.to_string())?;
         let cache = app.path().app_cache_dir().map_err(|e| e.to_string())?;
-        let store = AnalysisStore::new(data, cache).map_err(|e| e.to_string())?;
+        let store = AnalysisStore::new(&data, cache).map_err(|e| e.to_string())?;
+        let archetypes = ArchetypeStore::new(&data).map_err(|e| e.code().to_string())?;
         let mut jobs = HashMap::new();
         let (stored_jobs, warnings) = store.list_jobs_with_warnings().map_err(|e| e.to_string())?;
         for warning in &warnings {
@@ -83,6 +90,7 @@ impl AnalysisManager {
         );
         Ok(Self {
             store: Arc::new(store),
+            archetypes: Arc::new(archetypes),
             jobs: Arc::new(Mutex::new(jobs)),
             cancellations: Arc::new(Mutex::new(HashMap::new())),
             worker_active: Arc::new(AtomicBool::new(false)),
@@ -334,6 +342,216 @@ pub fn delete_analysis_job(
         .map_err(|_| "analysis_lock_failed")?
         .remove(&job_id);
     Ok(())
+}
+
+#[tauri::command]
+pub fn list_archetypes(
+    state: tauri::State<'_, AnalysisManager>,
+) -> Result<Vec<ArchetypeDefinition>, String> {
+    state
+        .archetypes
+        .list()
+        .map_err(|error| error.code().to_string())
+}
+
+#[tauri::command]
+pub fn save_archetype(
+    state: tauri::State<'_, AnalysisManager>,
+    definition: ArchetypeDefinition,
+) -> Result<ArchetypeDefinition, String> {
+    state
+        .archetypes
+        .save(definition)
+        .map_err(|error| error.code().to_string())
+}
+
+#[tauri::command]
+pub fn duplicate_archetype(
+    state: tauri::State<'_, AnalysisManager>,
+    archetype_id: String,
+    name: String,
+) -> Result<ArchetypeDefinition, String> {
+    state
+        .archetypes
+        .duplicate(&archetype_id, &name)
+        .map_err(|error| error.code().to_string())
+}
+
+#[tauri::command]
+pub fn import_archetype(
+    state: tauri::State<'_, AnalysisManager>,
+    json: String,
+) -> Result<ArchetypeDefinition, String> {
+    state
+        .archetypes
+        .import_json(&json)
+        .map_err(|error| error.code().to_string())
+}
+
+#[tauri::command]
+pub fn export_archetype(
+    state: tauri::State<'_, AnalysisManager>,
+    archetype_id: String,
+) -> Result<String, String> {
+    state
+        .archetypes
+        .export_json(&archetype_id)
+        .map_err(|error| error.code().to_string())
+}
+
+#[tauri::command]
+pub fn delete_archetype(
+    state: tauri::State<'_, AnalysisManager>,
+    archetype_id: String,
+) -> Result<(), String> {
+    let in_use = state
+        .jobs
+        .lock()
+        .map_err(|_| "analysis_lock_failed")?
+        .values()
+        .any(|job| {
+            job.archetype_selection
+                .as_ref()
+                .is_some_and(|selection| selection.archetype_id == archetype_id)
+        });
+    if in_use {
+        return Err("archetype_in_use".into());
+    }
+    state
+        .archetypes
+        .delete(&archetype_id)
+        .map_err(|error| error.code().to_string())
+}
+
+#[tauri::command]
+pub fn generate_sequence_plan(
+    state: tauri::State<'_, AnalysisManager>,
+    job_id: Uuid,
+    selection: ArchetypeSelection,
+) -> Result<AnalysisJob, String> {
+    let source = get_job(&state, job_id)?;
+    if source.stage != AnalysisStage::ReadyForReview {
+        return Err("sequence_job_not_ready".into());
+    }
+    let definition = state
+        .archetypes
+        .get(&selection.archetype_id)
+        .map_err(|error| error.code().to_string())?;
+    let language = detected_sequence_language(&source)?;
+    let candidates = sequence_candidates(&source);
+    if candidates.is_empty() {
+        return Err("sequence_no_candidates".into());
+    }
+    let plan = plan_sequence(
+        &definition,
+        &selection,
+        &language,
+        &candidates,
+        source.sequence_plan.as_ref(),
+    )
+    .map_err(|error| error.code().to_string())?;
+    update_job(&state, job_id, move |job| {
+        job.archetype_selection = Some(selection);
+        job.sequence_plan = Some(plan);
+    })
+}
+
+#[tauri::command]
+pub fn update_sequence_plan(
+    state: tauri::State<'_, AnalysisManager>,
+    job_id: Uuid,
+    mut plan: SequencePlan,
+) -> Result<AnalysisJob, String> {
+    let source = get_job(&state, job_id)?;
+    if source.stage != AnalysisStage::ReadyForReview {
+        return Err("sequence_job_not_ready".into());
+    }
+    let definition = state
+        .archetypes
+        .get(&plan.archetype_id)
+        .map_err(|error| error.code().to_string())?;
+    let candidates = sequence_candidates(&source);
+    plan.revision = source
+        .sequence_plan
+        .as_ref()
+        .map_or(1, |current| current.revision.saturating_add(1));
+    normalize_sequence_plan(&definition, &mut plan);
+    validate_sequence_plan(&definition, &plan, &candidates)
+        .map_err(|error| error.code().to_string())?;
+    let selection = ArchetypeSelection {
+        archetype_id: plan.archetype_id.clone(),
+        target_duration_seconds: plan.target_duration_seconds,
+        format: plan.format,
+    };
+    update_job(&state, job_id, move |job| {
+        job.archetype_selection = Some(selection);
+        job.sequence_plan = Some(plan);
+    })
+}
+
+#[tauri::command]
+pub fn replace_sequence_item(
+    state: tauri::State<'_, AnalysisManager>,
+    job_id: Uuid,
+    item_id: String,
+) -> Result<AnalysisJob, String> {
+    let source = get_job(&state, job_id)?;
+    let plan = source
+        .sequence_plan
+        .as_ref()
+        .ok_or("sequence_plan_not_found")?;
+    let definition = state
+        .archetypes
+        .get(&plan.archetype_id)
+        .map_err(|error| error.code().to_string())?;
+    let candidates = sequence_candidates(&source);
+    let updated = replace_planned_item(&definition, &candidates, plan, &item_id)
+        .map_err(|error| error.code().to_string())?;
+    update_job(&state, job_id, move |job| {
+        job.sequence_plan = Some(updated);
+    })
+}
+
+fn detected_sequence_language(job: &AnalysisJob) -> Result<String, String> {
+    let detected = job
+        .assets
+        .iter()
+        .filter_map(|asset| asset.results.transcript.as_ref())
+        .filter_map(|transcript| transcript.language.as_deref())
+        .find(|language| !language.trim().is_empty())
+        .or(job.config.language.as_deref())
+        .unwrap_or_default();
+    if detected.eq_ignore_ascii_case("auto") || detected.trim().is_empty() {
+        return Err("sequence_language_unknown".into());
+    }
+    if !archetype_engine::language_is_spanish(detected) {
+        return Err("sequence_language_unsupported".into());
+    }
+    Ok(detected.into())
+}
+
+fn sequence_candidates(job: &AnalysisJob) -> Vec<SequenceCandidate> {
+    let mut candidates = job
+        .assets
+        .iter()
+        .flat_map(|asset| asset.results.highlights.iter().flatten())
+        .map(|candidate| SequenceCandidate {
+            id: candidate.id.clone(),
+            asset_id: candidate.asset_id.clone(),
+            source_path: candidate.source_path.clone(),
+            start: candidate.start,
+            end: candidate.end,
+            transcript: candidate.transcript.clone(),
+            existing_score: candidate.total_score,
+            review_status: match candidate.review_status {
+                HighlightReviewStatus::Pending => CandidateReviewStatus::Pending,
+                HighlightReviewStatus::Approved => CandidateReviewStatus::Approved,
+                HighlightReviewStatus::Rejected => CandidateReviewStatus::Rejected,
+            },
+        })
+        .collect::<Vec<_>>();
+    candidates.sort_by(|left, right| left.id.cmp(&right.id));
+    candidates
 }
 
 #[tauri::command]

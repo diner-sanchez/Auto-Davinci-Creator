@@ -2,6 +2,7 @@
 members = [
   ".",
   "crates/analysis-engine",
+  "crates/archetype-engine",
   "crates/highlight-engine",
   "crates/diarize",
   "crates/transcription-engine",
@@ -10,7 +11,7 @@ resolver = "2"
 
 [package]
 name = "autosubs"
-version = "3.8.0"
+version = "3.8.1-beta.1"
 description = "Transcribe and diarize audio files"
 authors = ["Tom Moroney"]
 edition = "2024"
@@ -52,6 +53,7 @@ tokio = { version = "1", features = ["full"] }
 # Transcription engine
 transcription-engine = { path = "crates/transcription-engine", default-features = false }
 analysis-engine = { path = "crates/analysis-engine" }
+archetype-engine = { path = "crates/archetype-engine" }
 highlight-engine = { path = "crates/highlight-engine" }
 
 # Core utilities
