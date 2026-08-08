@@ -22,6 +22,7 @@ export interface StartAnalysisRequest {
   folderName: string
   timelineId?: string
   timelineName?: string
+  timelineFrameRate?: number
   includeSubfolders: boolean
   assets: AnalysisAssetSnapshot[]
   config: AnalysisConfig

@@ -820,13 +820,84 @@ local function find_timeline_by_id(targetId)
     return nil
 end
 
--- Creates a new editorial timeline from a server-validated preflight. All media
--- references are resolved before mutation. If Resolve only appends part of the
--- plan, the result is deliberately kept and visibly marked INCOMPLETO.
+local function sequence_error(code, message, detail, rolledBack)
+    return {
+        error = true,
+        code = code,
+        message = message,
+        detail = tostring(detail or ""),
+        rolledBack = rolledBack == true
+    }
+end
+
+local function rollback_sequence_timeline(target, previous, requestedName)
+    if previous then
+        pcall(function() project:SetCurrentTimeline(previous) end)
+    end
+    local ok, deleted = pcall(function()
+        return mediaPool:DeleteTimelines({ target })
+    end)
+    if ok and deleted then return true end
+
+    -- A failed rollback must remain unmistakable in Resolve for manual recovery.
+    pcall(function() target:SetName("[INCOMPLETO] " .. tostring(requestedName)) end)
+    return false
+end
+
+local function all_tracks_locked(timeline, trackType)
+    local count = tonumber(call_or(timeline, "GetTrackCount", 0, trackType)) or 0
+    if count == 0 then return false end
+    for index = 1, count do
+        if not call_or(timeline, "GetIsTrackLocked", false, trackType, index) then
+            return false
+        end
+    end
+    return true
+end
+
+local function verified_timeline_item(items, source, mediaPoolItemId, recordFrame)
+    local expectedEnd = recordFrame + (tonumber(source.durationFrames) or 0)
+    local firstDetail = nil
+    for _, timelineItem in ipairs(items) do
+        local itemMedia = call_or(timelineItem, "GetMediaPoolItem", nil)
+        local itemMediaId = itemMedia and tostring(call_or(itemMedia, "GetUniqueId", "")) or ""
+        local sourceStart = tonumber(call_or(timelineItem, "GetSourceStartFrame", -1))
+        local sourceEnd = tonumber(call_or(timelineItem, "GetSourceEndFrame", -1))
+        local timelineStart = tonumber(call_or(timelineItem, "GetStart", -1))
+        local timelineEnd = tonumber(call_or(timelineItem, "GetEnd", -1))
+        local timelineRangeMatches = timelineStart == recordFrame and
+            timelineEnd ~= nil and math.abs(timelineEnd - expectedEnd) <= 1
+        if itemMediaId == mediaPoolItemId and
+            sourceStart == tonumber(source.startFrame) and
+            sourceEnd == tonumber(source.endFrame) and
+            timelineRangeMatches then
+            return timelineItem
+        end
+        if not firstDetail then
+            firstDetail = string.format(
+                "media=%s source=%s..%s timeline=%s..%s expected=%s/%s..%s",
+                itemMediaId, tostring(sourceStart), tostring(sourceEnd),
+                tostring(timelineStart), tostring(timelineEnd), mediaPoolItemId,
+                tostring(source.startFrame), tostring(source.endFrame))
+        end
+    end
+    return nil, firstDetail or "Resolve returned no verifiable timeline item"
+end
+
+-- Creates a new editorial timeline from a server-validated preflight. Every
+-- range and marker is verified against Resolve. Any partial write is rolled
+-- back by deleting the newly created/duplicated timeline.
 function CreateSequenceTimeline(preflight)
     refresh_project()
     if type(preflight) ~= "table" or type(preflight.clips) ~= "table" or #preflight.clips == 0 then
-        return make_error("Timeline preflight is empty", "timeline_sequence_empty")
+        return sequence_error("timeline_sequence_empty", "Timeline preflight is empty")
+    end
+    if tostring(preflight.token or "") == "" then
+        return sequence_error("timeline_preflight_token_missing", "Timeline preflight token is missing")
+    end
+    local requestedFrameRate = tonumber(preflight.timelineFrameRate)
+    if not requestedFrameRate or requestedFrameRate <= 0 then
+        return sequence_error("timeline_frame_rate_invalid", "Timeline frame rate is invalid")
     end
 
     local root = mediaPool:GetRootFolder()
@@ -834,12 +905,10 @@ function CreateSequenceTimeline(preflight)
     for index, clip in ipairs(preflight.clips) do
         local item = find_media_pool_item_by_id(root, tostring(clip.mediaPoolItemId or ""))
         if not item then
-            return {
-                error = true,
-                code = "timeline_media_reference_missing",
-                message = "A Media Pool item no longer exists",
-                detail = tostring(clip.sourceName or clip.mediaPoolItemId or index)
-            }
+            return sequence_error(
+                "timeline_media_reference_missing",
+                "A Media Pool item no longer exists",
+                tostring(clip.sourceName or clip.mediaPoolItemId or index))
         end
         table.insert(resolved, { source = clip, item = item })
     end
@@ -849,85 +918,135 @@ function CreateSequenceTimeline(preflight)
     if preflight.mode == "DUPLICATE" then
         local source = find_timeline_by_id(tostring(preflight.sourceTimelineId or ""))
         if not source then
-            return make_error("Timeline to duplicate no longer exists", "timeline_duplicate_source_missing")
+            return sequence_error(
+                "timeline_duplicate_source_missing",
+                "Timeline to duplicate no longer exists")
         end
         local ok, duplicated = pcall(function()
             return source:DuplicateTimeline(tostring(preflight.timelineName))
         end)
         if ok then target = duplicated end
     else
-        target = mediaPool:CreateEmptyTimeline(tostring(preflight.timelineName))
+        local ok, created = pcall(function()
+            return mediaPool:CreateEmptyTimeline(tostring(preflight.timelineName))
+        end)
+        if ok then target = created end
     end
     if not target then
-        return make_error("Could not create timeline", "timeline_create_failed")
+        return sequence_error("timeline_create_failed", "Could not create timeline")
     end
     if not project:SetCurrentTimeline(target) then
-        pcall(function() target:SetName("[INCOMPLETO] " .. tostring(preflight.timelineName)) end)
-        return make_error("Could not activate created timeline", "timeline_activate_failed")
+        local rolledBack = rollback_sequence_timeline(target, previous, preflight.timelineName)
+        return sequence_error(
+            "timeline_activate_failed",
+            "Could not activate created timeline",
+            nil,
+            rolledBack)
     end
 
-    local baseFrame = tonumber(call_or(target, "GetStartFrame", 0)) or 0
+    local actualFrameRate = tonumber(call_or(target, "GetSetting", "", "timelineFrameRate"))
+    if not actualFrameRate or math.abs(actualFrameRate - requestedFrameRate) > 0.001 then
+        local detail = string.format(
+            "expected=%s actual=%s", tostring(requestedFrameRate), tostring(actualFrameRate))
+        local rolledBack = rollback_sequence_timeline(target, previous, preflight.timelineName)
+        return sequence_error(
+            "timeline_frame_rate_mismatch",
+            "Created timeline frame rate does not match preflight",
+            detail,
+            rolledBack)
+    end
+
+    local timelineStartFrame = tonumber(call_or(target, "GetStartFrame", 0)) or 0
+    local baseFrame = timelineStartFrame
     if preflight.mode == "DUPLICATE" then
         baseFrame = tonumber(call_or(target, "GetEndFrame", baseFrame)) or baseFrame
     end
-    local clipInfos = {}
+
+    local written = {}
     for _, entry in ipairs(resolved) do
-        table.insert(clipInfos, {
+        local source = entry.source
+        local recordFrame = baseFrame + (tonumber(source.recordFrame) or 0)
+        local clipInfo = {
             mediaPoolItem = entry.item,
-            startFrame = tonumber(entry.source.startFrame),
-            endFrame = tonumber(entry.source.endFrame),
-            recordFrame = baseFrame + tonumber(entry.source.recordFrame)
-        })
-    end
-
-    local appended = {}
-    local appendOk, appendResult = pcall(function()
-        return mediaPool:AppendToTimeline(clipInfos)
-    end)
-    local detail = nil
-    if appendOk and type(appendResult) == "table" then
-        appended = appendResult
-    elseif not appendOk then
-        detail = tostring(appendResult)
-    else
-        detail = "AppendToTimeline returned no items"
-    end
-
-    local expected = #clipInfos
-    local actual = #appended
-    local complete = actual == expected
-    for index = 1, actual do
-        local source = resolved[index] and resolved[index].source or nil
-        if source then
-            pcall(function()
-                target:AddMarker(
-                    tonumber(source.recordFrame) or 0,
-                    "Blue",
-                    "AutoSubs " .. tostring(index),
-                    tostring(source.sourceName or ""),
-                    math.max(1, tonumber(source.durationFrames) or 1),
-                    tostring(preflight.token or "")
-                )
-            end)
+            startFrame = tonumber(source.startFrame),
+            endFrame = tonumber(source.endFrame),
+            recordFrame = recordFrame
+        }
+        local appendOk, appendResult = pcall(function()
+            return mediaPool:AppendToTimeline({ clipInfo })
+        end)
+        if not appendOk or type(appendResult) ~= "table" or #appendResult == 0 then
+            local code = "timeline_append_failed"
+            if all_tracks_locked(target, "video") then code = "timeline_video_tracks_locked"
+            elseif all_tracks_locked(target, "audio") then code = "timeline_audio_tracks_locked" end
+            local detail = appendOk and "AppendToTimeline returned no items" or tostring(appendResult)
+            local rolledBack = rollback_sequence_timeline(target, previous, preflight.timelineName)
+            return sequence_error(code, "Resolve could not append a planned clip", detail, rolledBack)
         end
-    end
 
-    local finalName = tostring(call_or(target, "GetName", preflight.timelineName))
-    if not complete then
-        finalName = "[INCOMPLETO] " .. tostring(preflight.timelineName)
-        pcall(function() target:SetName(finalName) end)
-        if previous then pcall(function() project:SetCurrentTimeline(previous) end) end
-        if not detail then detail = "Resolve appended " .. tostring(actual) .. " of " .. tostring(expected) .. " items" end
+        local timelineItem, verifyDetail = verified_timeline_item(
+            appendResult,
+            source,
+            tostring(source.mediaPoolItemId or ""),
+            recordFrame)
+        if not timelineItem then
+            local rolledBack = rollback_sequence_timeline(target, previous, preflight.timelineName)
+            return sequence_error(
+                "timeline_range_verification_failed",
+                "Resolve inserted a clip with an unexpected range",
+                verifyDetail,
+                rolledBack)
+        end
+
+        local markerFrame = recordFrame - timelineStartFrame
+        local markerOk, markerResult = pcall(function()
+            return target:AddMarker(
+                markerFrame,
+                "Blue",
+                "AutoSubs " .. tostring(#written + 1),
+                tostring(source.sourceName or ""),
+                math.max(1, tonumber(source.durationFrames) or 1),
+                tostring(preflight.token))
+        end)
+        if not markerOk or not markerResult then
+            local rolledBack = rollback_sequence_timeline(target, previous, preflight.timelineName)
+            return sequence_error(
+                "timeline_marker_failed",
+                "Resolve could not add a traceability marker",
+                markerOk and "AddMarker returned false" or tostring(markerResult),
+                rolledBack)
+        end
+        local markers = call_table(target, "GetMarkers")
+        local marker = markers[markerFrame] or markers[tostring(markerFrame)]
+        if type(marker) ~= "table" or tostring(marker.customData or "") ~= tostring(preflight.token) then
+            local rolledBack = rollback_sequence_timeline(target, previous, preflight.timelineName)
+            return sequence_error(
+                "timeline_marker_verification_failed",
+                "Resolve did not preserve the traceability marker",
+                tostring(markerFrame),
+                rolledBack)
+        end
+
+        table.insert(written, {
+            sequenceItemId = tostring(source.sequenceItemId or ""),
+            mediaPoolItemId = tostring(source.mediaPoolItemId or ""),
+            timelineItemId = tostring(call_or(timelineItem, "GetUniqueId", "")),
+            startFrame = tonumber(source.startFrame),
+            endFrame = tonumber(source.endFrame),
+            recordFrame = recordFrame,
+            markerFrame = markerFrame
+        })
     end
 
     return {
         preflightToken = tostring(preflight.token or ""),
         timelineId = tostring(call_or(target, "GetUniqueId", "")),
-        timelineName = finalName,
-        status = complete and "COMPLETED" or "INCOMPLETE",
-        appendedItems = actual,
-        expectedItems = expected,
-        detail = detail
+        timelineName = tostring(call_or(target, "GetName", preflight.timelineName)),
+        status = "COMPLETED",
+        appendedItems = #written,
+        expectedItems = #resolved,
+        markerCount = #written,
+        clips = written
     }
 end
 

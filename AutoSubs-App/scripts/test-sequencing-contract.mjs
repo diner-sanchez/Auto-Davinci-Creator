@@ -66,8 +66,19 @@ for (const [token, invariant] of [
   const combined = `${timelineEngine}\n${backend}`
   if (!combined.includes(token)) throw new Error(`Timeline engine lacks ${invariant}`)
 }
-for (const token of ['CreateSequenceTimeline', '[INCOMPLETO]', 'find_media_pool_item_by_id', 'AppendToTimeline']) {
+for (const token of [
+  'CreateSequenceTimeline', 'find_media_pool_item_by_id', 'AppendToTimeline',
+  'DeleteTimelines', 'GetSourceStartFrame', 'GetSourceEndFrame',
+  'timeline_range_verification_failed', 'rollback_sequence_timeline',
+]) {
   if (!lua.includes(token)) throw new Error(`Resolve timeline writer lacks ${token}`)
+}
+for (const token of [
+  'source_duration_seconds', 'timeline_source_range_out_of_bounds', 'timeline_writes',
+  'timeline_receipt_verification_failed', 'timeline_preflight_already_published',
+]) {
+  const combined = `${timelineEngine}\n${backend}`
+  if (!combined.includes(token)) throw new Error(`Timeline hardening lacks ${token}`)
 }
 
 const invariants = [

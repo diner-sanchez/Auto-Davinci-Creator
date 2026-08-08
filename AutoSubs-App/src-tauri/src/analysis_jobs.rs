@@ -1,7 +1,7 @@
 use analysis_engine::{
     ANALYZER_VERSION, AnalysisConfig, AnalysisEvent, AnalysisHealth, AnalysisJob, AnalysisStage,
     AnalysisStore, EventKind, HighlightConfig, HighlightReviewStatus, MediaAssetSnapshot, StageRecord,
-    TranscriptResult, TranscriptSpan, TranscriptWord, analyze_pcm, fingerprint,
+    TimelineWriteRecord, TranscriptResult, TranscriptSpan, TranscriptWord, analyze_pcm, fingerprint,
     parse_ffmpeg_scene_scores, semantic_segments, stage_input_hash,
 };
 use archetype_engine::{
@@ -22,7 +22,7 @@ use std::time::Duration;
 use tauri::{AppHandle, Emitter, Manager, Runtime};
 use timeline_engine::{
     TimelineClipInput, TimelinePreflight, TimelinePreflightRequest, TimelineWriteMode,
-    TimelineWriteReceipt, build_preflight,
+    TimelineWriteReceipt, build_preflight, validate_write_receipt,
 };
 use uuid::Uuid;
 
@@ -125,6 +125,8 @@ pub struct StartAnalysisRequest {
     pub timeline_id: String,
     #[serde(default)]
     pub timeline_name: String,
+    #[serde(default)]
+    pub timeline_frame_rate: Option<f64>,
     pub include_subfolders: bool,
     pub assets: Vec<MediaAssetSnapshot>,
     #[serde(default)]
@@ -206,6 +208,9 @@ pub async fn start_analysis_job<R: Runtime>(
     for asset in &request.assets {
         asset.validate_local().map_err(|e| e.code().to_string())?;
     }
+    if request.timeline_frame_rate.is_some_and(|rate| !rate.is_finite() || rate <= 0.0) {
+        return Err("analysis_timeline_frame_rate_invalid".into());
+    }
     let mut job = AnalysisJob::new(
         request.folder_id,
         request.folder_name,
@@ -215,6 +220,7 @@ pub async fn start_analysis_job<R: Runtime>(
         request.config,
         request.assets,
     );
+    job.timeline_frame_rate = request.timeline_frame_rate;
     job.highlight_config = request.highlight_config;
     job.transition(AnalysisStage::Queued)
         .map_err(|e| e.to_string())?;
@@ -556,6 +562,17 @@ fn build_job_timeline_preflight(
         return Err("timeline_job_not_ready".into());
     }
     let plan = job.sequence_plan.as_ref().ok_or("timeline_sequence_missing")?;
+    if let Some(expected_rate) = job.timeline_frame_rate {
+        if (expected_rate - request.timeline_frame_rate).abs() > 0.001 {
+            return Err("timeline_frame_rate_stale".into());
+        }
+    }
+    if request.mode == TimelineWriteMode::Duplicate {
+        let requested_source = request.source_timeline_id.as_deref().unwrap_or_default();
+        if job.timeline_id.trim().is_empty() || requested_source != job.timeline_id {
+            return Err("timeline_duplicate_source_mismatch".into());
+        }
+    }
     let assets: HashMap<_, _> = job.assets.iter()
         .map(|asset| (asset.asset.id.as_str(), &asset.asset))
         .collect();
@@ -570,6 +587,7 @@ fn build_job_timeline_preflight(
             start_seconds: item.start,
             end_seconds: item.end,
             source_frame_rate: asset.frame_rate.unwrap_or(request.timeline_frame_rate),
+            source_duration_seconds: asset.duration_seconds,
         })
     }).collect::<Result<Vec<_>, String>>()?;
     build_preflight(TimelinePreflightRequest {
@@ -607,6 +625,11 @@ pub async fn publish_sequence_timeline(
     if current.token != preflight.token {
         return Err("timeline_preflight_stale".into());
     }
+    if get_job(&state, job_id)?.timeline_writes.iter()
+        .any(|record| record.preflight_token == current.token)
+    {
+        return Err("timeline_preflight_already_published".into());
+    }
 
     let body = crate::resolve_bridge::send_resolve_payload(
         serde_json::json!({ "func": "CreateSequenceTimeline", "preflight": current }),
@@ -614,15 +637,36 @@ pub async fn publish_sequence_timeline(
     ).await?;
     let value: serde_json::Value = serde_json::from_str(&body)
         .map_err(|error| format!("timeline_invalid_resolve_response: {error}"))?;
-    if value.get("error").and_then(serde_json::Value::as_bool) == Some(true) {
+    if value.get("error").and_then(serde_json::Value::as_bool) == Some(true)
+        || value.get("error").and_then(serde_json::Value::as_str).is_some()
+    {
         let code = value.get("code").and_then(serde_json::Value::as_str)
             .unwrap_or("timeline_write_failed");
         let detail = value.get("detail").and_then(serde_json::Value::as_str)
             .or_else(|| value.get("message").and_then(serde_json::Value::as_str));
         return Err(detail.map_or_else(|| code.to_string(), |detail| format!("{code}: {detail}")));
     }
-    serde_json::from_value(value)
-        .map_err(|error| format!("timeline_invalid_write_receipt: {error}"))
+    let mut receipt: TimelineWriteReceipt = serde_json::from_value(value)
+        .map_err(|error| format!("timeline_invalid_write_receipt: {error}"))?;
+    validate_write_receipt(&current, &receipt)
+        .map_err(|error| format!("timeline_invalid_write_receipt: {}", error.code()))?;
+    let published_at = Utc::now();
+    receipt.published_at = Some(published_at.to_rfc3339());
+    let record = TimelineWriteRecord {
+        preflight_token: receipt.preflight_token.clone(),
+        timeline_id: receipt.timeline_id.clone(),
+        timeline_name: receipt.timeline_name.clone(),
+        mode: match current.mode {
+            TimelineWriteMode::New => "NEW",
+            TimelineWriteMode::Duplicate => "DUPLICATE",
+        }.into(),
+        sequence_revision: current.sequence_revision,
+        appended_items: receipt.appended_items,
+        marker_count: receipt.marker_count,
+        created_at: published_at,
+    };
+    update_job(&state, job_id, |job| job.timeline_writes.push(record))?;
+    Ok(receipt)
 }
 
 fn detected_sequence_language(job: &AnalysisJob) -> Result<String, String> {

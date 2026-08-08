@@ -287,6 +287,7 @@ export function MediaPoolExplorer() {
         folderName: selectedFolder.name,
         timelineId: timeline?.id ?? "",
         timelineName: timeline?.name ?? "",
+        timelineFrameRate: Number(timeline?.frameRate) || undefined,
         includeSubfolders,
         assets,
         config: { ...defaultAnalysisConfig, force },

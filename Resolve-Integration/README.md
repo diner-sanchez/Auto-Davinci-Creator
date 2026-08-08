@@ -19,7 +19,7 @@ React
 - `resolve_bridge.rs` adapta peticiones y errores entre IPC y HTTP loopback.
 - `autosubs_core.lua` es el servidor que se ejecuta dentro de Resolve.
 - `autosubs-macro.setting` es la plantilla Fusion para captions animados.
-- Los arquetipos y planes de secuencia de la Fase 6 son datos locales; no modifican timelines.
+- Los arquetipos y planes de Fase 6 son datos locales. La Fase 7 solo escribe después de un preflight Rust confirmado.
 
 El puente Rust evita el bloqueo que produce el stream de respuesta de `@tauri-apps/plugin-http` frente a las respuestas `Connection: close` de Resolve.
 
@@ -40,6 +40,14 @@ En caso de fallo, Lua devuelve una forma equivalente a:
 ```
 
 `throwIfError` en `src/api/resolve-api.ts` la convierte en `ResolveApiError`. Las funciones expuestas deben conservar sincronizados el wrapper TypeScript, el comando Rust cuando corresponda y el dispatcher de `autosubs_core.lua`.
+
+La publicación editorial usa una forma más estricta:
+
+```json
+{ "error": true, "code": "timeline_append_failed", "detail": "...", "rolledBack": true }
+```
+
+`CreateSequenceTimeline` resuelve todos los IDs antes de mutar, crea o duplica una timeline, inserta cada rango, comprueba con `GetSourceStartFrame`/`GetSourceEndFrame`, verifica el marcador y elimina la timeline completa si cualquier paso falla. Una copia nunca altera el timeline de origen; el modo duplicado escribe a partir de su final para evitar colisiones.
 
 ## Desarrollo
 
@@ -62,6 +70,7 @@ Archivos principales:
 | `src-tauri/resources/modules/font_fallback.lua` | Fallback tipográfico |
 | `src-tauri/resources/modules/libavutil.lua` | Utilidades de audio |
 | `src-tauri/resources/autosubs-macro.setting` | Plantilla Fusion |
+| `scripts/resolve-phase-7-smoke.lua` | Smoke real y autolimpiable de escritura |
 
 ## Diagnóstico
 

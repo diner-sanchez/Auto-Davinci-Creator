@@ -8,7 +8,7 @@ use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 use uuid::Uuid;
 
-pub const SCHEMA_VERSION: u32 = 2;
+pub const SCHEMA_VERSION: u32 = 3;
 pub const ANALYZER_VERSION: &str = env!("CARGO_PKG_VERSION");
 const PARTIAL_HASH_BYTES: u64 = 1024 * 1024;
 
@@ -733,6 +733,8 @@ pub struct AnalysisJob {
     pub timeline_id: String,
     #[serde(default)]
     pub timeline_name: String,
+    #[serde(default)]
+    pub timeline_frame_rate: Option<f64>,
     pub include_subfolders: bool,
     pub config: AnalysisConfig,
     #[serde(default)]
@@ -741,6 +743,8 @@ pub struct AnalysisJob {
     pub archetype_selection: Option<ArchetypeSelection>,
     #[serde(default)]
     pub sequence_plan: Option<SequencePlan>,
+    #[serde(default)]
+    pub timeline_writes: Vec<TimelineWriteRecord>,
     pub stage: AnalysisStage,
     pub progress: f32,
     pub attempts: u32,
@@ -756,6 +760,19 @@ pub struct AnalysisJob {
     pub saved_at: Option<DateTime<Utc>>,
     #[serde(default)]
     pub assets: Vec<AssetAnalysis>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct TimelineWriteRecord {
+    pub preflight_token: String,
+    pub timeline_id: String,
+    pub timeline_name: String,
+    pub mode: String,
+    pub sequence_revision: u32,
+    pub appended_items: usize,
+    pub marker_count: usize,
+    pub created_at: DateTime<Utc>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -806,11 +823,13 @@ impl AnalysisJob {
             }),
             timeline_id,
             timeline_name,
+            timeline_frame_rate: None,
             include_subfolders,
             config,
             highlight_config: HighlightConfig::default(),
             archetype_selection: None,
             sequence_plan: None,
+            timeline_writes: Vec::new(),
             stage: AnalysisStage::Discovered,
             progress: 0.0,
             attempts: 0,

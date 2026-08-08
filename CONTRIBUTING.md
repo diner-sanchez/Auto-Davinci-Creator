@@ -41,3 +41,5 @@ npm run build:win
 ```
 
 Antes de entregar, ejecute además `git diff --check`. Los tests Cargo y el build nativo deben ejecutarse desde el entorno inicializado por `scripts/windows-build-common.ps1`; el contrato del instalador valida que el paquete incluya de forma explícita recursos, FFmpeg, modelos y los hooks Windows esperados.
+
+Los cambios de escritura en Resolve requieren además `scripts/resolve-phase-7-smoke.lua` sobre un proyecto desechable y un clip sintético. `fuscript.exe` sirve como runner externo cuando la edición de Resolve lo permite; en las demás ediciones debe lanzarse desde `Workspace -> Scripts`. El smoke crea, valida y elimina su propio proyecto, y nunca debe ejecutarse sobre un proyecto de producción.

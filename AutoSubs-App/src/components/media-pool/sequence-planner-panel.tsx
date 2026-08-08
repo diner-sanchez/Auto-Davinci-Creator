@@ -234,7 +234,8 @@ export function SequencePlannerPanel({ job, busy, onJobOperation }: SequencePlan
   ), [job.assets])
 
   const plan = job.sequencePlan
-  const timelineFrameRate = job.assets.find((asset) => asset.asset.frameRate)?.asset.frameRate ?? 30
+  const timelineFrameRate = job.timelineFrameRate ??
+    job.assets.find((asset) => asset.asset.frameRate)?.asset.frameRate ?? 30
   const minimumDuration = selected
     ? Math.ceil(selected.targetDurationSeconds * (1 - selected.durationTolerance))
     : 10

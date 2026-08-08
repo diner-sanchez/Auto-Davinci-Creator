@@ -1,127 +1,90 @@
-# Handoff de sesión — Auto-Davinci-Creator
+# Handoff de sesión — PoliticCreatorPro / AutoSubs
 
-Última actualización: 2026-08-07
+Última actualización: 2026-08-08 (`America/Bogota`)
 
 ## Punto exacto de reanudación
 
 - Workspace: `D:\Code\PoliticCreatorPro`
-- Rama activa: `refactor/phase-2-resolve-only`
-- Último commit funcional: `7f76e37` — `feat: add Media Pool and timeline explorer`
-- Base de la Fase 3: `f608b0c` — handoff posterior al baseline Resolve-only
+- Rama: `feature/subtitulos-ux-hardening`
+- Base solicitada: `9efb636` — `feat: stabilize phase 7 editorial workflow`
 - Línea base original: `15eddb9` (`main`, `origin/main`, `upstream/main`)
-- Estado al terminar `7f76e37`: árbol limpio, sin push ni PR
+- Alcance soportado: Windows x64 + DaVinci Resolve exclusivamente
+- No se hizo push, PR, merge a `main` ni instalación del producto
 
-Al comenzar otra sesión:
+La integración final de esta rama cierra la Fase 7. El índice y la evidencia
+canónica están en [phase-index.md](phase-index.md) y
+[phase-7/test-evidence.md](phase-7/test-evidence.md).
 
-```powershell
-Set-Location D:\Code\PoliticCreatorPro
-git status --short --branch
-git log -3 --oneline --decorate
-```
+## Fases acumuladas
 
-No cambiar a `main` para continuar el trabajo. La próxima implementación debe
-partir de `7f76e37` en una rama nueva cuando se autorice el incremento.
+| Fase | Resultado | Commit de base |
+|---:|---|---|
+| 1 | Build Windows reproducible e instalador NSIS unsigned | `68b280a` |
+| 2 | Producto exclusivo Windows x64 + Resolve | `b567b6d` |
+| 3 | Explorador de Media Pool y timelines | `7f76e37` |
+| 4 | Pipeline de análisis reanudable | `169b3d6` |
+| 5 | Highlights explicables y revisión persistente | `3932828`–`e85c8cb` |
+| 6 | Arquetipos y secuenciación determinista | `500c214` |
+| 7 | Escritura transaccional y trazable en timelines | `9efb636` + cierre actual |
 
-## Numeración única de fases
-
-Todo el repositorio usa desde ahora esta secuencia canónica:
-
-| Fase | Resultado |
-|---|---|
-| 0 | Auditoría técnica |
-| 1 | Baseline reproducible de Windows x64 |
-| 2 | Producto exclusivo Windows x64 + DaVinci Resolve |
-| 3 | Explorador de Media Pool y timelines |
-| 4 | Pipeline de análisis básico |
-| 5 | Selección básica de highlights |
-| 6 | Sistema de arquetipos |
-| 7 | Escritura no destructiva en timeline |
-| 8 | Análisis multimodal avanzado |
-| 9 | Endurecimiento y distribución final |
-
-No se utilizarán numeraciones paralelas como «fase del fork» y «fase
-funcional».
-
-## Trabajo completado
-
-- Fase 0 (`11f342c`): auditoría y baseline técnico.
-- Fase 1 (`68b280a`): build Windows reproducible e instalador NSIS unsigned.
-- Fase 2 (`b567b6d`): retirada de Adobe, CLI, standalone y macOS/Linux;
-  conservación de Resolve, motor local, documentos y actualizador Windows.
-- Fase 3 (`7f76e37`): explorador de carpetas y archivos de Media Pool,
-  timelines, metadatos, selección persistente y validación de solo lectura.
-
-Contrato operativo vigente:
+## Arquitectura vigente
 
 ```text
-React/TypeScript -> Tauri IPC -> Rust -> HTTP 127.0.0.1:56002 -> Lua -> Resolve
-                               -> crates locales de análisis
+React/TypeScript -> Tauri IPC -> Rust -> crates locales de análisis
+                                  -> resolve_bridge.rs
+                                  -> HTTP 127.0.0.1:56002
+                                  -> autosubs_core.lua
+                                  -> DaVinci Resolve
 ```
 
-El frontend no llama directamente al servidor Lua. Los handlers incorporados
-en la Fase 3 son `GetMediaPoolFolders`, `GetFolderContents`, `GetTimelines` y
-`ValidateExplorerSelection`.
+El frontend no llama al servidor Lua. Fase 7 hace preflight puro en Rust,
+recalcula el token al confirmar y sólo persiste un `TimelineWriteRecord` cuando
+Lua devuelve evidencia completa verificada.
 
-## Verificación realizada
+## Cierre de Fase 7
 
-- `npm run test:media-explorer`: correcto.
-- Sintaxis de `autosubs_core.lua` con `fuscript.exe`: correcta.
-- `npm run build:web`: correcto, 2686 módulos.
-- Workspace Rust sin los dos tests bloqueados por fixtures: 72 correctos,
-  1 ignorado y 2 filtrados.
-- Suite completa: 7 tests de aplicación correctos y 2 fallidos únicamente por
-  ausencia de `test-audio.wav` y `jfk.wav`.
-- `npm run build:win`: correcto; NSIS unsigned generado.
+- El frame rate queda ligado al timeline analizado y se rechazan planes
+  obsoletos o rangos que exceden el medio fuente.
+- `NEW` crea una timeline y `DUPLICATE` sólo duplica la timeline asociada al
+  trabajo.
+- Lua resuelve los medios antes de mutar, comprueba In/Out, posición y
+  marcadores después de cada inserción.
+- Cualquier fallo restaura la timeline anterior y elimina el destino parcial;
+  si Resolve impide borrarlo, lo renombra `[INCOMPLETO]`.
+- El recibo conserva IDs y frames por clip, token, revisión y fecha de
+  publicación.
+- No se añadieron cadenas visibles; las ocho locales siguen sincronizadas.
 
-La evidencia está en `docs/phase-3/test-evidence.md`.
+## Verificación
 
-## Deuda y límites conocidos
+- `npm run test:sequencing`: 11 comandos, 11 capacidades, 8 locales.
+- `npm run test:analysis`: 21 comandos, un evento, 8 locales.
+- `npm run test:media-explorer`: 4 endpoints, 8 locales.
+- `npm run test:windows-installer`: contrato Windows correcto.
+- `cargo test -p timeline-engine -p analysis-engine`: 20 pruebas correctas.
+- `npm run build:win`: correcto; binario release y NSIS generados.
+- Smoke Resolve: `scripts/resolve-phase-7-smoke.lua` cubre `NEW`,
+  `DUPLICATE` y rollback en un proyecto desechable; el resultado exacto queda
+  registrado en la evidencia de Fase 7.
 
-1. Falta validar el explorador contra un proyecto real de Resolve. Requiere
-   autorización explícita, launcher externo y proyecto desechable.
-2. Los dos fixtures WAV ausentes impiden que la suite completa quede verde. No
-   deshabilitar las pruebas ni añadir medios sin procedencia/licencia definida.
-3. Persisten warnings conocidos de Rust, CSS y tamaño del bundle.
-4. `npm` reportó vulnerabilidades que deben clasificarse antes de actualizar
-   dependencias de forma masiva.
-5. ADR-0002 todavía describe superficies retiradas y debe actualizarse antes
-   de implementar el motor de análisis.
-6. No se ha instalado ni ejecutado el instalador generado.
+## Advertencias y límites conocidos
+
+1. Persisten warnings históricos de Tailwind/CSS, chunk web, lifetimes Rust y
+   bundling Tauri unsigned; no bloquean el build.
+2. La selección manual de pistas editoriales queda fuera de Fase 7.
+3. No se ejecutó el instalador generado.
+4. Los documentos de Fases 0–1 son históricos y no deben reinterpretarse como
+   superficies actualmente soportadas.
 
 ## Siguiente incremento
 
-La siguiente etapa es la **Fase 4: pipeline de análisis básico**. El plan
-completo está en `plans/phase-4-basic-analysis-pipeline.md`.
+La Fase 8 es análisis multimodal avanzado. Antes de ampliarla:
 
-Orden inmediato recomendado:
+1. verificar rama, HEAD y árbol limpio;
+2. leer `AGENTS.md`, [phase-index.md](phase-index.md) y este handoff;
+3. preservar la transacción de Fase 7 y el contrato Lua documentado;
+4. contrastar cualquier nueva API con la documentación instalada de Resolve;
+5. mantener sincronizadas las ocho locales ante cambios visibles.
 
-1. actualizar y decidir ADR-0002;
-2. caracterizar el motor de transcripción existente;
-3. crear contratos puros y serializables de activo, huella, trabajo, etapa y
-   resultado;
-4. añadir persistencia, invalidación de caché, cancelación y reanudación;
-5. adaptar preprocesamiento y transcripción existentes;
-6. incorporar planos, señales de audio y segmentación semántica determinista;
-7. exponer seguimiento, cancelación y reintento en la interfaz.
-
-No forman parte de la Fase 4: puntuación de highlights, arquetipos, escritura en
-timelines, modelos visuales/multimodales ni galería comunitaria de presets.
-
-## Restricciones que deben mantenerse
-
-- No hacer push, PR, force-push ni rebase destructivo sin solicitud explícita.
-- No modificar `origin/main` ni `main`.
-- No instalar dependencias, launcher o producto fuera del workspace sin
-  autorización explícita.
-- No tocar proyectos de producción de Resolve.
-- Tratar fallos de pruebas como hallazgos; no ocultarlos con cambios
-  funcionales.
-- Preservar los documentos históricos de Fase 0 y Fase 1.
-- Mantener sincronizadas las ocho locales ante cualquier cambio visible.
-
-## Prompt breve para la próxima sesión
-
-> Continúa desde `docs/SESSION-HANDOFF.md` y el plan de Fase 4. Verifica rama,
-> HEAD y árbol. No hagas push, PR, instalaciones ni cambios fuera del workspace.
-> Empieza actualizando ADR-0002 y creando contratos puros del pipeline, sin
-> modificar la API Lua ni escribir en Resolve.
+No reintroducir CLI, standalone, Adobe CEP, macOS ni Linux. No ejecutar
+`npm run setup-resolve` sin autorización explícita.

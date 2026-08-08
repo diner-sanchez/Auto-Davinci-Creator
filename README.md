@@ -9,8 +9,8 @@ Aplicación editorial local para Windows x64 y DaVinci Resolve. Explora el Media
 - Entrada: timelines y activos seleccionados desde el Media Pool.
 - Análisis local persistente: transcripción, diarización, scoring de highlights y trabajos cancelables/reanudables.
 - Revisión editorial: aprobación/rechazo de candidatos y planificación determinista por arquetipo en español.
-- Salida actual: documentos locales, SRT/TXT y escritura de subtítulos mediante el puente Lua existente.
-- La secuencia se revisa y persiste, pero todavía no se escribe en una timeline; esa aplicación pertenece a la Fase 7.
+- Salida actual: documentos locales, SRT/TXT, subtítulos y primeros montajes no destructivos.
+- La Fase 7 crea una timeline nueva o duplica la seleccionada, verifica rangos y marcadores en Resolve y revierte cualquier escritura parcial.
 - Sin CLI, modo standalone, Adobe CEP ni paquetes para otras plataformas.
 
 ## Desarrollo
@@ -32,7 +32,7 @@ React -> Tauri IPC -> Rust -> crates locales de análisis
                     -> HTTP 127.0.0.1:56002 -> Lua -> DaVinci Resolve
 ```
 
-La referencia del puente está en [Resolve-Integration/README.md](Resolve-Integration/README.md). La auditoría y las decisiones del fork están en [docs](docs).
+La referencia del puente está en [Resolve-Integration/README.md](Resolve-Integration/README.md). El índice y la evidencia de las Fases 1–7 están en [docs/phase-index.md](docs/phase-index.md).
 
 ## Licencia
 

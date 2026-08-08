@@ -332,7 +332,31 @@ export interface TimelineWriteReceipt {
     status: 'COMPLETED' | 'INCOMPLETE';
     appendedItems: number;
     expectedItems: number;
+    markerCount: number;
+    clips: TimelineWrittenClip[];
+    publishedAt?: string;
     detail?: string;
+}
+
+export interface TimelineWrittenClip {
+    sequenceItemId: string;
+    mediaPoolItemId: string;
+    timelineItemId: string;
+    startFrame: number;
+    endFrame: number;
+    recordFrame: number;
+    markerFrame: number;
+}
+
+export interface TimelineWriteRecord {
+    preflightToken: string;
+    timelineId: string;
+    timelineName: string;
+    mode: TimelineWriteMode;
+    sequenceRevision: number;
+    appendedItems: number;
+    markerCount: number;
+    createdAt: string;
 }
 
 export interface AssetAnalysis {
@@ -356,6 +380,7 @@ export interface AnalysisJob {
     folderName: string;
     timelineId: string;
     timelineName: string;
+    timelineFrameRate?: number;
     sourceSelection?: {
         folderId: string;
         folderName: string;
@@ -368,6 +393,7 @@ export interface AnalysisJob {
     highlightConfig: HighlightConfig;
     archetypeSelection?: ArchetypeSelection;
     sequencePlan?: SequencePlan;
+    timelineWrites: TimelineWriteRecord[];
     stage: AnalysisStage;
     progress: number;
     attempts: number;
