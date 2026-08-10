@@ -65,8 +65,8 @@ Lua devuelve evidencia completa verificada.
 - `npm run test:windows-installer`: contrato Windows correcto.
 - `cargo test -p timeline-engine -p analysis-engine`: 20 pruebas correctas.
 - `npm run build:win`: repetido después del hardening de CI; correcto en
-  375,4 s. NSIS: `C:\ct\release\bundle\nsis\AutoSubs_3.8.1-beta.1_x64-setup.exe`,
-  SHA-256: `abbe3279d02d1195181ca8f924709d872aabca5aea112cede9ee16746831601e`.
+  308 s. NSIS: `C:\ct\release\bundle\nsis\AutoSubs_3.8.1-beta.1_x64-setup.exe`,
+  SHA-256: `a195762c1c80fb4ef7c86386a8bc4ccadae24ded0cacb0bec073a9c2ba50f06d`.
 - Smoke Resolve: `scripts/resolve-phase-7-smoke.lua` cubre `NEW`,
   `DUPLICATE` y rollback en un proyecto desechable; el resultado exacto queda
   registrado en la evidencia de Fase 7.

@@ -34,13 +34,13 @@
 ## Build Windows
 
 Después del hardening del gate de integración, `npm run build:win` se repitió
-y finalizó correctamente en 375,4 s con Rust 1.97.1, Node 24.11.1, CMake
+y finalizó correctamente en 308 s con Rust 1.97.1, Node 24.11.1, CMake
 3.29.2 y Ninja 1.12.1. Compiló los 2688 módulos web, todos los crates Windows
 y el binario release, y generó:
 
 - binario: `C:\ct\release\autosubs.exe`;
 - NSIS: `C:\ct\release\bundle\nsis\AutoSubs_3.8.1-beta.1_x64-setup.exe`;
-- SHA-256: `abbe3279d02d1195181ca8f924709d872aabca5aea112cede9ee16746831601e`.
+- SHA-256: `a195762c1c80fb4ef7c86386a8bc4ccadae24ded0cacb0bec073a9c2ba50f06d`.
 
 El build unsigned excluyó correctamente los artefactos del updater.
 
@@ -78,6 +78,13 @@ ajustes pasaron sin filtros los mismos comandos del workflow:
   64 pruebas correctas y una ignorada;
 - `cargo test --workspace --no-default-features --features windows`: workspace
   completo correcto, incluidos los dos smokes herméticos de inferencia.
+
+El runner limpio también reveló que `ort-sys` puede dejar `DirectML.dll` ya
+preparado en `debug\deps`; intentar sobrescribirlo con `Copy-Item -Force`
+falla si Windows mantiene el archivo abierto. El gate ahora compila primero con
+`--no-run` y copia el DLL desde la raíz del perfil únicamente cuando falta. La
+ruta idempotente se validó tanto con un destino existente y bloqueado como con
+un destino ausente antes de repetir correctamente todo el workspace local.
 
 El workflow limita `push` a `main`; las ramas feature se validan mediante
 `pull_request`, evitando dos jobs Windows equivalentes por cada actualización.

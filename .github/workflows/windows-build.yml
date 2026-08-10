@@ -77,7 +77,10 @@ jobs:
             if (-not (Test-Path -LiteralPath $directMlDll)) {
               throw "DirectML.dll was not prepared by ort-sys."
             }
-            Copy-Item -LiteralPath $directMlDll -Destination $depsDir -Force
+            $directMlTestDll = Join-Path $depsDir "DirectML.dll"
+            if (-not (Test-Path -LiteralPath $directMlTestDll)) {
+              Copy-Item -LiteralPath $directMlDll -Destination $directMlTestDll
+            }
 
             cargo test -p transcription-engine --no-default-features --features windows
             if ($LASTEXITCODE -ne 0) { throw "transcription-engine tests failed." }
