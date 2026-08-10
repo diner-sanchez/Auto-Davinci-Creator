@@ -1,6 +1,7 @@
 # Evidencia de Fase 7
 
 - Fecha: 2026-08-08 (`America/Bogota`)
+- Última validación local: 2026-08-10 (`America/Bogota`)
 - Rama: `feature/subtitulos-ux-hardening`
 - Base de continuación: `9efb636`
 - Resolve 21.0.4.5: documentación instalada bajo
@@ -32,13 +33,14 @@
 
 ## Build Windows
 
-`npm run build:win` finalizó correctamente en 333,5 s con Rust 1.97.1,
-Node 24.11.1, CMake 3.29.2 y Ninja 1.12.1. Compiló los 2688 módulos web,
-todos los crates Windows y el binario release, y generó:
+Después del hardening del gate de integración, `npm run build:win` se repitió
+y finalizó correctamente en 375,4 s con Rust 1.97.1, Node 24.11.1, CMake
+3.29.2 y Ninja 1.12.1. Compiló los 2688 módulos web, todos los crates Windows
+y el binario release, y generó:
 
 - binario: `C:\ct\release\autosubs.exe`;
 - NSIS: `C:\ct\release\bundle\nsis\AutoSubs_3.8.1-beta.1_x64-setup.exe`;
-- SHA-256: `fd4759c2f07f1c5614e1cd8b9254b770c0d3ca1e400a878c19f4c38b402c3a19`.
+- SHA-256: `abbe3279d02d1195181ca8f924709d872aabca5aea112cede9ee16746831601e`.
 
 El build unsigned excluyó correctamente los artefactos del updater.
 
@@ -59,6 +61,26 @@ en `DUPLICATE` y eliminación completa de la timeline parcial al provocar un
 rango inválido después de la primera inserción. Al terminar restauró el
 proyecto anterior, eliminó el proyecto desechable y se retiró el lanzador
 temporal de la carpeta `Fusion\Scripts\Utility`.
+
+## Gate de integración GitHub
+
+La primera ejecución del PR detectó que el build nativo de KNF heredaba el CRT
+Debug (`/MDd`) durante `cargo test`, incompatible con el ONNX Runtime precompilado
+en Release (`/MD`). En Windows, KNF ahora conserva el CRT Release (`/MD`) también
+para perfiles Cargo de depuración, sin desactivar símbolos ni aserciones de Rust.
+
+Los dos smokes de transcripción ya no dependen de archivos WAV ausentes: generan
+audio PCM determinista y libre de licencias en directorios temporales. Además se
+serializan entre sí porque comparten estado global de modelos y GPU. Con estos
+ajustes pasaron sin filtros los mismos comandos del workflow:
+
+- `cargo test -p transcription-engine --no-default-features --features windows`:
+  64 pruebas correctas y una ignorada;
+- `cargo test --workspace --no-default-features --features windows`: workspace
+  completo correcto, incluidos los dos smokes herméticos de inferencia.
+
+El workflow limita `push` a `main`; las ramas feature se validan mediante
+`pull_request`, evitando dos jobs Windows equivalentes por cada actualización.
 
 ## Warnings conservados
 

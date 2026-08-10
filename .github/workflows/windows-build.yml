@@ -3,6 +3,8 @@ name: Windows Build Baseline
 on:
   workflow_dispatch:
   push:
+    branches:
+      - main
     paths:
       - "AutoSubs-App/**"
       - ".github/workflows/windows-build.yml"

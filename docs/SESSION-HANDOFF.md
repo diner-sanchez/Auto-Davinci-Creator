@@ -1,15 +1,17 @@
 # Handoff de sesión — PoliticCreatorPro / AutoSubs
 
-Última actualización: 2026-08-08 (`America/Bogota`)
+Última actualización: 2026-08-10 (`America/Bogota`)
 
 ## Punto exacto de reanudación
 
 - Workspace: `D:\Code\PoliticCreatorPro`
 - Rama: `feature/subtitulos-ux-hardening`
 - Base solicitada: `9efb636` — `feat: stabilize phase 7 editorial workflow`
+- Cierre funcional: `ac6bfd1` — `feat: harden transactional timeline publishing`
 - Línea base original: `15eddb9` (`main`, `origin/main`, `upstream/main`)
 - Alcance soportado: Windows x64 + DaVinci Resolve exclusivamente
-- No se hizo push, PR, merge a `main` ni instalación del producto
+- Rama publicada y PR de integración: [#1](https://github.com/diner-sanchez/Auto-Davinci-Creator/pull/1)
+- No se hizo merge a `main` ni instalación del producto
 
 La integración final de esta rama cierra la Fase 7. El índice y la evidencia
 canónica están en [phase-index.md](phase-index.md) y
@@ -62,7 +64,9 @@ Lua devuelve evidencia completa verificada.
 - `npm run test:media-explorer`: 4 endpoints, 8 locales.
 - `npm run test:windows-installer`: contrato Windows correcto.
 - `cargo test -p timeline-engine -p analysis-engine`: 20 pruebas correctas.
-- `npm run build:win`: correcto; binario release y NSIS generados.
+- `npm run build:win`: repetido después del hardening de CI; correcto en
+  375,4 s. NSIS: `C:\ct\release\bundle\nsis\AutoSubs_3.8.1-beta.1_x64-setup.exe`,
+  SHA-256: `abbe3279d02d1195181ca8f924709d872aabca5aea112cede9ee16746831601e`.
 - Smoke Resolve: `scripts/resolve-phase-7-smoke.lua` cubre `NEW`,
   `DUPLICATE` y rollback en un proyecto desechable; el resultado exacto queda
   registrado en la evidencia de Fase 7.
@@ -80,11 +84,13 @@ Lua devuelve evidencia completa verificada.
 
 La Fase 8 es análisis multimodal avanzado. Antes de ampliarla:
 
-1. verificar rama, HEAD y árbol limpio;
-2. leer `AGENTS.md`, [phase-index.md](phase-index.md) y este handoff;
-3. preservar la transacción de Fase 7 y el contrato Lua documentado;
-4. contrastar cualquier nueva API con la documentación instalada de Resolve;
-5. mantener sincronizadas las ocho locales ante cambios visibles.
+1. comprobar que el PR de integración no tenga checks pendientes o fallidos y
+   no fusionarlo sin autorización explícita;
+2. verificar rama, HEAD y árbol limpio;
+3. leer `AGENTS.md`, [phase-index.md](phase-index.md) y este handoff;
+4. preservar la transacción de Fase 7 y el contrato Lua documentado;
+5. contrastar cualquier nueva API con la documentación instalada de Resolve;
+6. mantener sincronizadas las ocho locales ante cambios visibles.
 
 No reintroducir CLI, standalone, Adobe CEP, macOS ni Linux. No ejecutar
 `npm run setup-resolve` sin autorización explícita.
