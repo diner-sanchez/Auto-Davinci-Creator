@@ -8,6 +8,10 @@ mod tests {
     static TRANSCRIPTION_SMOKE_LOCK: tokio::sync::Mutex<()> =
         tokio::sync::Mutex::const_new(());
 
+    // GitHub's hosted Windows runners do not expose a hardware GPU. Keep these
+    // inference-path smoke tests on CPU; GPU selection has dedicated unit tests.
+    const SMOKE_USE_GPU: bool = false;
+
     fn synthetic_smoke_wav(name: &str, frequency_hz: f32) -> (tempfile::TempDir, String) {
         let fixture = tempfile::tempdir().expect("failed to create synthetic audio directory");
         let path = fixture.path().join(name);
@@ -56,7 +60,7 @@ mod tests {
             translate: Some(false),
             target_language: None,
             enable_dtw: Some(false),
-            enable_gpu: Some(true),
+            enable_gpu: Some(SMOKE_USE_GPU),
             enable_diarize: Some(false),
             enable_forced_alignment: Some(false),
             max_speakers: None,
@@ -99,7 +103,7 @@ mod tests {
             translate: Some(false),
             target_language: None,
             enable_dtw: Some(true),
-            enable_gpu: Some(true),
+            enable_gpu: Some(SMOKE_USE_GPU),
             enable_diarize: Some(true),
             enable_forced_alignment: Some(false),
             max_speakers: None,
