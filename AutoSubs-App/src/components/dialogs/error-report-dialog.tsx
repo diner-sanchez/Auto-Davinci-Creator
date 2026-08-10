@@ -2,7 +2,6 @@ import * as React from "react"
 import { invoke } from "@tauri-apps/api/core"
 import { writeText } from "@tauri-apps/plugin-clipboard-manager"
 import { openUrl } from "@tauri-apps/plugin-opener"
-import { platform } from "@tauri-apps/plugin-os"
 import { getVersion as getAppVersion } from "@tauri-apps/api/app"
 import { AlertCircle, ExternalLink, Terminal } from "lucide-react"
 import { useTranslation } from "react-i18next"
@@ -33,19 +32,6 @@ const GITHUB_ISSUE_BASE = "https://github.com/tmoroney/auto-subs/issues/new"
  * Map Tauri's platform() name to the `os` dropdown values defined in
  * `.github/ISSUE_TEMPLATE/bug_report.yml`.
  */
-function mapOsForIssue(p: string | undefined): string {
-  switch (p) {
-    case "macos":
-      return "macOS"
-    case "windows":
-      return "Windows"
-    case "linux":
-      return "Linux"
-    default:
-      return ""
-  }
-}
-
 /**
  * Simplified error dialog shown when an operation fails.
  * Provides two options:
@@ -77,13 +63,10 @@ export function ErrorReportDialog({
     let cancelled = false
       ; (async () => {
         try {
-          const [version, plat] = await Promise.all([
-            getAppVersion().catch(() => ""),
-            Promise.resolve(platform()).catch(() => "" as string),
-          ])
+          const version = await getAppVersion().catch(() => "")
           if (cancelled) return
           setAppVersion(version || "")
-          setOsName(mapOsForIssue(plat))
+          setOsName("Windows")
         } catch (err) {
           console.warn("[ErrorReportDialog] failed to load diagnostics:", err)
         }

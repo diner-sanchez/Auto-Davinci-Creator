@@ -1,4 +1,31 @@
 {
+  "navigation": { "subtitles": "Sous-titres", "mediaExplorer": "Media Pool", "editorial": "Montage IA", "workspaceSwitcher": "Espace de travail" },
+  "mediaExplorer": {
+    "folder": "Dossier", "audioChannels": "Canaux audio", "dateCreated": "Date de création",
+    "title": "Montage IA", "noProject": "Aucun projet Resolve", "refresh": "Actualiser", "loading": "Chargement…", "folders": "Dossiers du Media Pool", "includeSubfolders": "Inclure les sous-dossiers", "files": "Fichiers", "search": "Rechercher des fichiers…", "emptyFolder": "Aucun fichier correspondant", "selectedCount": "{{selected}} sur {{total}} sélectionnés", "selectAll": "Tout sélectionner", "clearSelection": "Effacer", "toggleFile": "Inclure {{name}} dans l’analyse", "timelines": "Timeline de publication", "noTimelines": "Aucune timeline dans ce projet", "current": "Actuelle", "offline": "Hors ligne",
+    "path": "Chemin", "duration": "Durée", "frameRate": "Fréquence d’images", "resolution": "Résolution", "codec": "Codec", "startTimecode": "Timecode de début", "markers": "Marqueurs", "selectFile": "Sélectionnez un fichier pour afficher ses métadonnées.", "selectionValid": "La sélection est prête", "selectionInvalid": "La sélection nécessite votre attention", "eligibleCount": "{{eligible}} éléments sur {{total}} sont éligibles", "selectSourceAndTimeline": "Sélectionnez un dossier source et une timeline cible.",
+    "validation": { "folder_not_found": "Le dossier source n’existe plus.", "timeline_not_found": "La timeline cible n’existe plus.", "folder_empty": "Le dossier sélectionné est vide.", "no_eligible_media": "Aucune vidéo ou piste audio en ligne trouvée.", "contains_offline_media": "Les médias hors ligne seront ignorés.", "no_unlocked_video_track": "La timeline ne contient aucune piste vidéo déverrouillée." }
+  },
+  "analysis": {
+    "analyzeFolder": "Analyser le dossier", "analyzeSelection": "Analyser la sélection ({{count}})", "jobStatus": "Analyse", "cancel": "Annuler", "resume": "Reprendre", "forceReanalysis": "Analyser à nouveau", "delete": "Supprimer",
+    "history": { "title": "Historique des analyses", "loading": "Chargement des analyses…", "empty": "Aucune analyse", "refresh": "Actualiser", "loadError": "Impossible de charger l’historique des analyses", "retry": "Réessayer" },
+    "retention": { "active": "En cours", "draft": "Brouillon", "saved": "Enregistrée" },
+    "save": { "action": "Conserver dans l’historique", "success": "Analyse conservée et vérifiée.", "error": "L’analyse n’a pas pu être conservée." },
+    "deleteConfirmation": { "saved": { "title": "Supprimer l’analyse enregistrée ?", "description": "L’analyse enregistrée sera définitivement supprimée de l’historique. Cette action est irréversible." }, "draft": { "title": "Supprimer le brouillon d’analyse ?", "description": "Le brouillon sera supprimé maintenant sans attendre le nettoyage automatique." }, "action": "Supprimer l’analyse", "success": "Analyse supprimée.", "error": "L’analyse n’a pas pu être supprimée." },
+    "stages": { "DISCOVERED": "Détecté", "QUEUED": "En attente", "PREPROCESSING": "Prétraitement", "TRANSCRIBING": "Transcription", "SHOT_DETECTION": "Détection des plans", "AUDIO_ANALYSIS": "Analyse audio", "SEMANTIC_SEGMENTATION": "Création des segments sémantiques", "HIGHLIGHT_SCORING": "Évaluation des highlights", "READY_FOR_REVIEW": "Prêt à réviser", "FAILED": "Échec", "CANCELLED": "Annulé" },
+    "summary": { "transcript": "Blocs transcrits", "shots": "Plans", "audio": "Fenêtres audio", "segments": "Segments" },
+    "highlights": { "title": "Candidats highlights", "empty": "Aucun candidat n’a atteint le score minimal.", "rescore": "Appliquer les poids", "approve": "Approuver", "reject": "Rejeter", "reset": "Réinitialiser", "approveAll": "Tout approuver", "rejectAll": "Tout rejeter", "resetAll": "Tout réinitialiser", "confirm": { "approved": { "title": "Approuver tous les candidats ?", "description": "Cette action remplacera {{count}} candidat(s) rejeté(s)." }, "rejected": { "title": "Rejeter tous les candidats ?", "description": "Cette action remplacera {{count}} candidat(s) approuvé(s)." }, "pending": { "title": "Réinitialiser tous les candidats ?", "description": "{{count}} candidat(s) examiné(s) repasseront en attente." }, "action": "Continuer" }, "scoreBreakdown": "Texte {{text}} · Audio {{audio}} · Qualité {{quality}}", "weights": { "text": "Texte", "audio": "Audio", "quality": "Qualité", "penalties": "Pénalités" }, "codes": { "highlight_reason_complete_idea": "Idée complète", "highlight_reason_concrete_detail": "Détail concret", "highlight_reason_call_to_action": "Appel à l’action", "highlight_reason_strong_audio": "Audio fort", "highlight_reason_clear_speech": "Parole claire", "highlight_reason_natural_boundary": "Coupe naturelle", "highlight_penalty_too_short": "Trop court", "highlight_penalty_too_long": "Trop long", "highlight_penalty_incomplete": "Déclaration incomplète", "highlight_penalty_low_confidence": "Faible confiance", "highlight_penalty_long_silence": "Long silence", "highlight_penalty_clipping": "Audio saturé" } },
+    "sequence": {
+      "title": "Planificateur de séquence", "description": "Crée une séquence parlée déterministe en espagnol. La timeline n’est pas modifiée.", "complete": "Complet", "incomplete": "Incomplet", "archetype": "Archétype", "selectArchetype": "Choisir un archétype", "builtIn": "Intégré", "custom": "Personnalisé", "duration": "Durée (secondes)", "format": "Format", "generate": "Générer la séquence", "regenerate": "Régénérer", "jsonEditor": "Éditeur JSON assisté", "duplicateLabel": "Nom de la copie modifiable", "duplicateName": "Copie de {{name}}", "duplicate": "Dupliquer", "export": "Exporter le JSON", "import": "Importer le JSON", "saveJson": "Enregistrer", "deleteArchetype": "Supprimer l’archétype", "readOnlyHelp": "Les archétypes intégrés sont en lecture seule. Dupliquez-les avant modification.", "libraryError": "L’opération sur l’archétype a échoué ({{code}}).", "invalidJson": "L’éditeur ne contient pas de JSON valide.", "saved": "Archétype enregistré.", "imported": "Archétype importé comme nouvelle copie modifiable.", "exported": "Le JSON exporté est prêt dans l’éditeur.", "duplicated": "Copie modifiable créée.", "deleted": "Archétype supprimé.", "durationSummary": "{{actual}} s planifiées sur {{target}} s", "revision": "Révision {{revision}}", "empty": "Aucun contenu parlé compatible trouvé.", "moveUp": "Monter", "moveDown": "Descendre", "unlock": "Déverrouiller", "lock": "Verrouiller", "replace": "Meilleure alternative inutilisée", "remove": "Retirer",
+      "publish": { "title": "Publier le montage dans Resolve", "description": "Vérifiez le preflight avant de créer la timeline. Les résultats partiels ne sont jamais supprimés automatiquement.", "defaultName": "AutoSubs – {{name}}", "name": "Nom de la timeline", "mode": "Mode", "newTimeline": "Créer une nouvelle timeline", "duplicateTimeline": "Dupliquer la timeline source (avancé)", "preflight": "Vérifier le preflight", "preflightReady": "{{clips}} clips · {{seconds}} s prêts", "confirm": "Créer dans Resolve", "error": "Le montage n’a pas pu être publié", "warnings": { "timeline_sequence_incomplete": "Le plan narratif est incomplet ; vous pouvez le publier en connaissance de cause." }, "receipt": { "completed": "{{name}} créée avec {{appended}} clips.", "incomplete": "{{name}} a été conservée avec {{appended}} clips sur {{expected}} ; consultez les détails." } },
+      "warnings": { "visual_signal_pending": "Signal visuel en attente pour {{slot}} ; l’analyse visuelle arrivera en phase 8.", "sequence_required_slot_missing": "Le segment obligatoire {{slot}} n’a aucun contenu compatible.", "sequence_duration_outside_tolerance": "La séquence actuelle dépasse la tolérance de durée cible." },
+      "archetypes": { "invitation": "Invitation ou appel", "rally": "Lancement régional ou meeting", "caravan": "Caravane ou tournée", "proposal": "Vidéo de proposition", "testimonial": "Témoignage ou soutien", "achievement": "Bilan ou gestion", "position": "Position ou réponse", "short_reel": "Reel court" },
+      "roles": { "problem": "Problème", "proposal": "Proposition", "evidence": "Preuve", "commitment": "Engagement", "benefit": "Bénéfice", "invitation": "Invitation", "call_to_action": "Appel à l’action", "context": "Contexte", "position": "Position", "impact": "Impact", "hook": "Accroche", "closing": "Conclusion" },
+      "reasons": { "semanticSignal": "Signal narratif espagnol", "approvedPriority": "Priorité au candidat approuvé", "pendingFill": "Candidat en attente utilisé pour compléter", "durationFit": "Durée adaptée au segment", "sourceDiversity": "Diversifie les sources", "relatedRole": "Rôle associé compatible", "lockedPreserved": "Verrouillage de l’éditeur conservé", "manualReplacement": "Remplacement manuel" },
+      "errors": { "sequence_language_unsupported": "Le séquençage automatique est actuellement réservé aux paroles détectées en espagnol.", "sequence_language_unknown": "La langue détectée n’est pas encore disponible.", "sequence_no_candidates": "Aucun candidat highlight à séquencer.", "sequence_job_not_ready": "Terminez l’analyse avant de générer une séquence.", "sequence_duration_out_of_range": "La durée doit respecter la tolérance de l’archétype.", "sequence_format_unsupported": "Le format sélectionné n’est pas pris en charge.", "sequence_alternative_not_found": "Aucune alternative compatible inutilisée trouvée.", "sequence_item_locked": "Déverrouillez l’élément avant de le remplacer." }
+    },
+    "codes": { "analysis_asset_offline": "Le média est hors ligne.", "analysis_asset_incompatible": "Le type de média est incompatible.", "analysis_asset_missing_path": "Le média n’a pas de chemin local.", "analysis_asset_not_found": "Le fichier local est introuvable.", "analysis_shot_detection_failed": "La détection des plans a échoué.", "analysis_audio_decode_failed": "L’analyse audio a échoué.", "analysis_unknown_error": "L’analyse a échoué." }
+  },
   "settings": {
     "title": "Paramètres",
     "description": "Configurez vos préférences et options AutoSubs.",
@@ -24,15 +51,6 @@
     "uiLanguage": {
       "title": "Langue de l’application",
       "description": "Met à jour menus et boutons"
-    },
-    "cli": {
-      "title": "Outil en ligne de commande",
-      "description": "Installe la commande {{cmd}} pour pouvoir transcrire des fichiers depuis n'importe quel terminal.",
-      "install": "Installer",
-      "remove": "Supprimer",
-      "available": "Disponible",
-      "notFound": "Introuvable",
-      "errorTitle": "Outil en ligne de commande"
     },
     "restartOnboarding": "Redémarrer l'intégration",
     "openLogsFolder": "Ouvrir le dossier des logs",
@@ -523,26 +541,6 @@
         "cantConnect": "Impossible de se connecter à la timeline",
         "openResolve": "Ouvrez DaVinci Resolve et allez dans Espace de travail → Scripts → AutoSubs"
       }
-    },
-    "premiere": {
-      "productName": "Premiere Pro",
-      "description": "Intégration de l'extension Adobe",
-      "tooltip": {
-        "connected": "Connecté",
-        "canGetAudio": "Vous pouvez récupérer l'audio de la timeline et y envoier des sous-titres.",
-        "disconnected": "Extension déconnectée",
-        "openPremiere": "Ouvrez Premiere Pro pour vous connecter automatiquement."
-      }
-    },
-    "aftereffects": {
-      "productName": "After Effects",
-      "description": "Intégration de l'extension Adobe",
-      "tooltip": {
-        "connected": "Connecté",
-        "canGetAudio": "Vous pouvez récupérer l'audio de la composition et y ajouter des sous-titres.",
-        "disconnected": "Extension déconnectée",
-        "openAfterEffects": "Ouvrez After Effects pour vous connecter automatiquement."
-      }
     }
   },
   "theme": {
@@ -657,7 +655,7 @@
     "chooseTrack": "Choisir une piste de sortie",
     "reviewAndSend": "Vérifier et envoyer",
     "errors": {
-      "notConnected": "Aucun éditeur connecté. Connectez DaVinci Resolve, Adobe Premiere Pro ou After Effects pour personnaliser les modèles.",
+      "notConnected": "DaVinci Resolve n'est pas connecté. Ouvrez Resolve pour modifier les modèles.",
       "timedOut": "Délai de connexion dépassé. Vérifiez que votre logiciel de montage est ouvert et réessayez."
     },
     "sentAgain": "Envoyé · Renvoyer",

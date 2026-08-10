@@ -1,4 +1,31 @@
 {
+  "navigation": { "subtitles": "자막", "mediaExplorer": "미디어 풀", "editorial": "AI 편집", "workspaceSwitcher": "작업 공간" },
+  "mediaExplorer": {
+    "folder": "폴더", "audioChannels": "오디오 채널", "dateCreated": "생성 날짜",
+    "title": "AI 편집", "noProject": "Resolve 프로젝트 없음", "refresh": "새로 고침", "loading": "불러오는 중…", "folders": "미디어 풀 폴더", "includeSubfolders": "하위 폴더 포함", "files": "파일", "search": "파일 검색…", "emptyFolder": "일치하는 파일 없음", "selectedCount": "{{total}}개 중 {{selected}}개 선택", "selectAll": "모두 선택", "clearSelection": "선택 해제", "toggleFile": "분석에 {{name}} 포함", "timelines": "게시할 타임라인", "noTimelines": "이 프로젝트에 타임라인이 없음", "current": "현재", "offline": "오프라인",
+    "path": "경로", "duration": "길이", "frameRate": "프레임 속도", "resolution": "해상도", "codec": "코덱", "startTimecode": "시작 타임코드", "markers": "마커", "selectFile": "메타데이터를 볼 파일을 선택하세요.", "selectionValid": "선택 준비 완료", "selectionInvalid": "선택 확인 필요", "eligibleCount": "{{total}}개 중 {{eligible}}개 항목 사용 가능", "selectSourceAndTimeline": "소스 폴더와 대상 타임라인을 선택하세요.",
+    "validation": { "folder_not_found": "소스 폴더가 더 이상 없습니다.", "timeline_not_found": "대상 타임라인이 더 이상 없습니다.", "folder_empty": "선택한 폴더가 비어 있습니다.", "no_eligible_media": "온라인 비디오 또는 오디오가 없습니다.", "contains_offline_media": "오프라인 미디어는 건너뜁니다.", "no_unlocked_video_track": "잠금 해제된 비디오 트랙이 없습니다." }
+  },
+  "analysis": {
+    "analyzeFolder": "폴더 분석", "analyzeSelection": "선택 분석 ({{count}})", "jobStatus": "분석", "cancel": "취소", "resume": "재개", "forceReanalysis": "다시 분석", "delete": "삭제",
+    "history": { "title": "분석 기록", "loading": "분석 불러오는 중…", "empty": "분석 없음", "refresh": "새로 고침", "loadError": "분석 기록을 불러오지 못했습니다", "retry": "다시 시도" },
+    "retention": { "active": "진행 중", "draft": "초안", "saved": "저장됨" },
+    "save": { "action": "기록에 보관", "success": "분석을 보관하고 확인했습니다.", "error": "분석을 보관할 수 없습니다." },
+    "deleteConfirmation": { "saved": { "title": "저장된 분석을 삭제할까요?", "description": "저장된 분석이 기록에서 영구적으로 삭제됩니다. 이 작업은 취소할 수 없습니다." }, "draft": { "title": "분석 초안을 삭제할까요?", "description": "자동 정리를 기다리지 않고 지금 초안을 삭제합니다." }, "action": "분석 삭제", "success": "분석을 삭제했습니다.", "error": "분석을 삭제할 수 없습니다." },
+    "stages": { "DISCOVERED": "검색됨", "QUEUED": "대기 중", "PREPROCESSING": "전처리 중", "TRANSCRIBING": "전사 중", "SHOT_DETECTION": "숏 감지 중", "AUDIO_ANALYSIS": "오디오 분석 중", "SEMANTIC_SEGMENTATION": "의미 구간 생성 중", "HIGHLIGHT_SCORING": "하이라이트 점수 계산 중", "READY_FOR_REVIEW": "검토 준비 완료", "FAILED": "실패", "CANCELLED": "취소됨" },
+    "summary": { "transcript": "전사 구간", "shots": "숏", "audio": "오디오 창", "segments": "구간" },
+    "highlights": { "title": "하이라이트 후보", "empty": "최소 점수에 도달한 후보가 없습니다.", "rescore": "가중치 적용", "approve": "승인", "reject": "거부", "reset": "초기화", "approveAll": "모두 승인", "rejectAll": "모두 거부", "resetAll": "모두 초기화", "confirm": { "approved": { "title": "모든 후보를 승인할까요?", "description": "거부된 후보 {{count}}개를 덮어씁니다." }, "rejected": { "title": "모든 후보를 거부할까요?", "description": "승인된 후보 {{count}}개를 덮어씁니다." }, "pending": { "title": "모든 후보를 초기화할까요?", "description": "검토된 후보 {{count}}개를 대기 상태로 되돌립니다." }, "action": "계속" }, "scoreBreakdown": "텍스트 {{text}} · 오디오 {{audio}} · 품질 {{quality}}", "weights": { "text": "텍스트", "audio": "오디오", "quality": "품질", "penalties": "감점" }, "codes": { "highlight_reason_complete_idea": "완결된 내용", "highlight_reason_concrete_detail": "구체적 정보", "highlight_reason_call_to_action": "행동 촉구", "highlight_reason_strong_audio": "강한 오디오", "highlight_reason_clear_speech": "명료한 음성", "highlight_reason_natural_boundary": "자연스러운 경계", "highlight_penalty_too_short": "너무 짧음", "highlight_penalty_too_long": "너무 김", "highlight_penalty_incomplete": "불완전한 발언", "highlight_penalty_low_confidence": "낮은 신뢰도", "highlight_penalty_long_silence": "긴 무음", "highlight_penalty_clipping": "오디오 클리핑" } },
+    "sequence": {
+      "title": "시퀀스 플래너", "description": "스페인어 음성으로 결정적 시퀀스를 만듭니다. 타임라인에는 쓰지 않습니다.", "complete": "완료", "incomplete": "미완료", "archetype": "아키타입", "selectArchetype": "아키타입 선택", "builtIn": "기본 제공", "custom": "사용자 지정", "duration": "길이(초)", "format": "형식", "generate": "시퀀스 생성", "regenerate": "다시 생성", "jsonEditor": "JSON 편집 도우미", "duplicateLabel": "편집 가능한 복사본 이름", "duplicateName": "{{name}} 복사본", "duplicate": "복제", "export": "JSON 내보내기", "import": "JSON 가져오기", "saveJson": "변경 저장", "deleteArchetype": "아키타입 삭제", "readOnlyHelp": "기본 제공 아키타입은 읽기 전용입니다. 편집하려면 먼저 복제하세요.", "libraryError": "아키타입 작업에 실패했습니다({{code}}).", "invalidJson": "편집기의 JSON이 올바르지 않습니다.", "saved": "아키타입을 저장했습니다.", "imported": "새 편집 가능 복사본으로 가져왔습니다.", "exported": "내보낸 JSON을 편집기에 준비했습니다.", "duplicated": "편집 가능한 복사본을 만들었습니다.", "deleted": "아키타입을 삭제했습니다.", "durationSummary": "{{target}}초 중 {{actual}}초 계획", "revision": "수정본 {{revision}}", "empty": "호환되는 음성 자료가 없습니다.", "moveUp": "위로", "moveDown": "아래로", "unlock": "잠금 해제", "lock": "잠금", "replace": "사용하지 않은 최적 대안", "remove": "제거",
+      "publish": { "title": "편집을 Resolve에 게시", "description": "타임라인을 만들기 전에 프리플라이트를 검토합니다. 부분 결과는 자동으로 삭제되지 않습니다.", "defaultName": "AutoSubs – {{name}}", "name": "타임라인 이름", "mode": "모드", "newTimeline": "새 타임라인 만들기", "duplicateTimeline": "소스 타임라인 복제(고급)", "preflight": "프리플라이트 검토", "preflightReady": "{{clips}}개 클립 · {{seconds}}초 게시 준비", "confirm": "Resolve에서 만들기", "error": "편집을 게시하지 못했습니다", "warnings": { "timeline_sequence_incomplete": "내러티브 계획이 미완성이지만 확인 후 게시할 수 있습니다." }, "receipt": { "completed": "{{name}} 타임라인을 {{appended}}개 클립으로 만들었습니다.", "incomplete": "{{name}} 타임라인을 {{expected}}개 중 {{appended}}개로 보관했습니다. 세부 정보를 확인하세요." } },
+      "warnings": { "visual_signal_pending": "{{slot}}의 시각 신호가 보류 중입니다. 시각 분석은 8단계에서 추가됩니다.", "sequence_required_slot_missing": "필수 슬롯 {{slot}}에 호환 자료가 없습니다.", "sequence_duration_outside_tolerance": "현재 시퀀스가 목표 길이 허용 범위를 벗어났습니다." },
+      "archetypes": { "invitation": "초대 또는 공지", "rally": "지역 출범 또는 집회", "caravan": "카라반 또는 순회", "proposal": "정책 제안 영상", "testimonial": "증언 또는 지지", "achievement": "성과 또는 행정", "position": "입장 또는 답변", "short_reel": "짧은 릴" },
+      "roles": { "problem": "문제", "proposal": "제안", "evidence": "근거", "commitment": "약속", "benefit": "혜택", "invitation": "초대", "call_to_action": "행동 촉구", "context": "맥락", "position": "입장", "impact": "영향", "hook": "도입", "closing": "마무리" },
+      "reasons": { "semanticSignal": "스페인어 서사 신호", "approvedPriority": "승인 후보 우선", "pendingFill": "대기 후보로 슬롯 채움", "durationFit": "슬롯 길이에 적합", "sourceDiversity": "소스 다양성 추가", "relatedRole": "호환되는 관련 역할", "lockedPreserved": "편집기 잠금 유지", "manualReplacement": "수동 교체" },
+      "errors": { "sequence_language_unsupported": "자동 시퀀싱은 현재 스페인어로 감지된 음성만 지원합니다.", "sequence_language_unknown": "감지된 언어를 아직 사용할 수 없습니다.", "sequence_no_candidates": "시퀀싱할 하이라이트 후보가 없습니다.", "sequence_job_not_ready": "시퀀스를 만들기 전에 분석을 완료하세요.", "sequence_duration_out_of_range": "길이는 아키타입 허용 범위 안이어야 합니다.", "sequence_format_unsupported": "선택한 형식은 지원되지 않습니다.", "sequence_alternative_not_found": "호환되는 미사용 대안을 찾지 못했습니다.", "sequence_item_locked": "교체하기 전에 항목 잠금을 해제하세요." }
+    },
+    "codes": { "analysis_asset_offline": "미디어가 오프라인입니다.", "analysis_asset_incompatible": "호환되지 않는 미디어 형식입니다.", "analysis_asset_missing_path": "로컬 경로가 없습니다.", "analysis_asset_not_found": "로컬 파일을 찾을 수 없습니다.", "analysis_shot_detection_failed": "숏 감지에 실패했습니다.", "analysis_audio_decode_failed": "오디오 분석에 실패했습니다.", "analysis_unknown_error": "분석에 실패했습니다." }
+  },
   "actionBar": {
     "source": "소스",
     "options": "옵션",
@@ -421,15 +448,6 @@
       "translationIncompatible": "번역 중에는 사용할 수 없습니다 (번역문이 음성과 불일치)",
       "summary": "강제 정렬"
     },
-    "cli": {
-      "title": "명령줄 도구",
-      "description": "어떤 터미널에서든 파일을 자막 생성할 수 있도록 {{cmd}} 명령어를 설치하세요.",
-      "install": "설치",
-      "remove": "제거",
-      "available": "사용 가능",
-      "notFound": "찾을 수 없음",
-      "errorTitle": "명령줄 도구"
-    },
     "restartOnboarding": "온보딩 다시 시작",
     "openLogsFolder": "로그 폴더 열기",
     "gpu": {
@@ -522,26 +540,6 @@
         "cantConnect": "타임라인에 연결할 수 없습니다",
         "connected": "연결됨",
         "openResolve": "DaVinci Resolve를 열고 작업 공간 → 스크립트 → AutoSubs로 이동하세요"
-      }
-    },
-    "premiere": {
-      "productName": "Premiere Pro",
-      "description": "Adobe 확장 프로그램 통합",
-      "tooltip": {
-        "connected": "연결됨",
-        "canGetAudio": "타임라인에서 오디오를 가져오고 자막을 전송할 수 있습니다.",
-        "disconnected": "확장 프로그램 연결 끊김",
-        "openPremiere": "자동으로 연결하려면 Premiere Pro를 여십시오."
-      }
-    },
-    "aftereffects": {
-      "productName": "After Effects",
-      "description": "Adobe 확장 프로그램 통합",
-      "tooltip": {
-        "connected": "연결됨",
-        "canGetAudio": "컴포지션에서 오디오를 가져오고 자막을 다시 추가할 수 있습니다.",
-        "disconnected": "확장 프로그램 연결 끊김",
-        "openAfterEffects": "자동으로 연결하려면 After Effects를 엽니다."
       }
     },
     "status": {
@@ -657,7 +655,7 @@
     "chooseTrack": "출력 트랙 선택",
     "reviewAndSend": "검토 후 보내기",
     "errors": {
-      "notConnected": "연결된 편집기가 없습니다. 템플릿을 사용자화하려면 DaVinci Resolve, Adobe Premiere Pro 또는 After Effects에 연결하세요.",
+      "notConnected": "DaVinci Resolve가 연결되지 않았습니다. 템플릿을 편집하려면 Resolve를 여세요.",
       "timedOut": "연결 시간이 초과되었습니다. 편집 소프트웨어가 실행 중인지 확인한 후 다시 시도하세요."
     },
     "sentAgain": "보냄 · 다시 보내기",

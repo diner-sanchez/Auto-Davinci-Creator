@@ -8,8 +8,6 @@ import { useSubtitleDocument } from "@/contexts/SubtitleDocumentContext";
 import { useShallow } from "zustand/react/shallow";
 import { useSettingsStore } from "@/stores/settings-store";
 import { useResolve } from "@/contexts/ResolveContext";
-import { useAdobe } from "@/contexts/AdobeContext";
-import { useIntegration } from "@/contexts/IntegrationContext";
 import { useErrorDialog } from "@/contexts/ErrorDialogContext";
 import { ResolveApiError } from "@/api/resolve-api";
 import SubSlateCard from "@/components/ui/SubSlateCard";
@@ -20,12 +18,14 @@ import { describeError } from "./utils";
 
 interface TranscriptionPanelProps {
   onViewSubtitles?: () => void;
+  onOpenMediaExplorer?: () => void;
   onTranscriptCreated?: () => void | Promise<void>;
   isSubtitleViewerOpen?: boolean;
 }
 
 export function TranscriptionPanel({
   onViewSubtitles,
+  onOpenMediaExplorer,
   onTranscriptCreated,
   isSubtitleViewerOpen = false,
 }: TranscriptionPanelProps = {}) {
@@ -34,15 +34,13 @@ export function TranscriptionPanel({
     speakers,
     processTranscriptionResults,
     exportSubtitlesAs,
-    loadSubtitles,
   } = useSubtitleDocument();
   const {
-    selectedInputTracksByApp,
+    selectedInputTracks,
     model,
     language,
     translate,
     targetLanguage,
-    audioInputMode,
     enableDTW,
     enableForcedAlignment,
     enableGpu,
@@ -59,12 +57,11 @@ export function TranscriptionPanel({
     subSlateMilestoneShown,
   } = useSettingsStore(
     useShallow((s) => ({
-      selectedInputTracksByApp: s.selectedInputTracksByApp,
+      selectedInputTracks: s.selectedInputTracks,
       model: s.model,
       language: s.language,
       translate: s.translate,
       targetLanguage: s.targetLanguage,
-      audioInputMode: s.audioInputMode,
       enableDTW: s.enableDTW,
       enableForcedAlignment: s.enableForcedAlignment,
       enableGpu: s.enableGpu,
@@ -84,48 +81,16 @@ export function TranscriptionPanel({
   const updateSetting = useSettingsStore((s) => s.updateSetting);
   const { modelsState, checkDownloadedModels } = useModels();
   const {
-    timelineInfo: resolveTimeline,
-    refresh: refreshResolve,
-    cancelExport: resolveCancelExport,
-    isExporting: resolveIsExporting,
-    exportProgress: resolveExportProgress,
-    setIsExporting: resolveSetIsExporting,
-    setExportProgress: resolveSetExportProgress,
-    cancelRequestedRef: resolveCancelRequestedRef,
-    getSourceAudio: resolveGetSourceAudio,
+    timelineInfo,
+    refresh: refreshAudioTracks,
+    cancelExport,
+    isExporting,
+    exportProgress,
+    setIsExporting,
+    setExportProgress,
+    cancelRequestedRef,
+    getSourceAudio,
   } = useResolve();
-
-  const {
-    timelineInfo: premiereTimeline,
-    refresh: refreshPremiere,
-    isExporting: premiereIsExporting,
-    exportProgress: premiereExportProgress,
-    getSourceAudio: premiereGetSourceAudio,
-  } = useAdobe();
-
-  const { selectedIntegration } = useIntegration();
-
-  const isPremiereActive =
-    selectedIntegration === "premiere" || selectedIntegration === "aftereffects";
-  const timelineInfo = isPremiereActive ? premiereTimeline : resolveTimeline;
-  const refreshAudioTracks = isPremiereActive ? refreshPremiere : refreshResolve;
-  const getSourceAudio = isPremiereActive
-    ? premiereGetSourceAudio
-    : resolveGetSourceAudio;
-  const cancelRequestedRef = resolveCancelRequestedRef;
-  const isExporting = isPremiereActive
-    ? premiereIsExporting
-    : resolveIsExporting;
-  const exportProgress = isPremiereActive
-    ? premiereExportProgress
-    : resolveExportProgress;
-
-  // Senior Pattern: derive active tracks from the app-aware map instead of a global list
-  const activeSelectedTracks =
-    selectedInputTracksByApp[selectedIntegration] || [];
-  const cancelExport = resolveCancelExport; // Fallback for cancel
-  const setIsExporting = resolveSetIsExporting; // Fallback
-  const setExportProgress = resolveSetExportProgress; // Fallback
   const {
     processingSteps,
     clearProgressSteps,
@@ -144,47 +109,10 @@ export function TranscriptionPanel({
     type?: string;
     label?: string;
   } | null>(null);
-  const [fileInput, setFileInput] = React.useState<string | null>(null);
-  const [fileInputSelectionId, setFileInputSelectionId] = React.useState(0);
   const [openModelSelector, setOpenModelSelector] = React.useState(false);
   const [showSubSlate, setShowSubSlate] = React.useState(false);
   const isSmallScreen = useMediaQuery("(max-width: 640px)");
   const progressContainerRef = React.useRef<HTMLDivElement>(null);
-  const lastSubtitleLoadKeyRef = React.useRef<string | null>(null);
-
-  const handleSelectedFileChange = React.useCallback((file: string | null) => {
-    setFileInput(file);
-    setFileInputSelectionId((v) => v + 1);
-  }, []);
-
-  React.useEffect(() => {
-    if (!fileInput) return;
-
-    const timelineId = timelineInfo?.timelineId ?? "standalone";
-    const loadKey = `${fileInputSelectionId}:${fileInput}:${timelineId}`;
-    if (lastSubtitleLoadKeyRef.current === loadKey) return;
-
-    let cancelled = false;
-    const timeoutId = window.setTimeout(async () => {
-      if (cancelled) return;
-      try {
-        await loadSubtitles("file", fileInput, timelineId);
-        lastSubtitleLoadKeyRef.current = loadKey;
-      } catch (error) {
-        console.error("Failed to load subtitles for selected file:", error);
-      }
-    }, 0);
-
-    return () => {
-      cancelled = true;
-      window.clearTimeout(timeoutId);
-    };
-  }, [
-    fileInputSelectionId,
-    fileInput,
-    loadSubtitles,
-    timelineInfo?.timelineId,
-  ]);
 
   React.useEffect(() => {
     if (processingSteps.length > 0 && progressContainerRef.current) {
@@ -200,7 +128,6 @@ export function TranscriptionPanel({
       language,
       enableForcedAlignment: willUseForcedAlignment,
       enableDiarize,
-      audioInputMode,
     });
 
     return cleanup;
@@ -210,11 +137,10 @@ export function TranscriptionPanel({
     language,
     willUseForcedAlignment,
     enableDiarize,
-    audioInputMode,
   ]);
 
   React.useEffect(() => {
-    if (audioInputMode === "timeline" && isExporting) {
+    if (isExporting) {
       updateProgressStep({
         progress: exportProgress,
         type: "Prepare",
@@ -224,7 +150,6 @@ export function TranscriptionPanel({
   }, [
     isExporting,
     exportProgress,
-    audioInputMode,
     updateProgressStep,
   ]);
 
@@ -244,32 +169,22 @@ export function TranscriptionPanel({
     setExportProgress(0);
     setLabeledProgress(null);
     cancelRequestedRef.current = false;
-    setFileInput(null);
-    if (audioInputMode === "timeline") {
-      await refreshAudioTracks();
-    }
+    await refreshAudioTracks();
   }, [
     cancelRequestedRef,
     clearProgressSteps,
     refreshAudioTracks,
-    audioInputMode,
     setExportProgress,
     setIsExporting,
-    setFileInput,
   ]);
 
   const handleStartTranscription = async () => {
-    if (audioInputMode === "timeline" && !timelineInfo.timelineId) {
+    if (!timelineInfo.timelineId) {
       console.error("No timeline selected");
       return;
     }
 
     cancelRequestedRef.current = false;
-    if (audioInputMode === "file" && !fileInput) {
-      console.error("No file selected");
-      return;
-    }
-
     if (translate && language !== "auto" && language === targetLanguage) {
       showError({
         title: tErr("errorDialog.sameLanguageSourceAndTarget.title", "Source and target language are the same"),
@@ -287,7 +202,6 @@ export function TranscriptionPanel({
       language,
       enableForcedAlignment: willUseForcedAlignment,
       enableDiarize,
-      audioInputMode,
     });
 
     try {
@@ -299,11 +213,7 @@ export function TranscriptionPanel({
       };
 
       const [audioInfo, modelPaths] = await Promise.all([
-        getSourceAudio(
-          audioInputMode,
-          fileInput,
-          activeSelectedTracks,
-        ),
+        getSourceAudio(selectedInputTracks),
         invoke<EnsureModelsResponse>("ensure_models", { request: ensureModelsRequest }),
       ]);
 
@@ -353,7 +263,7 @@ export function TranscriptionPanel({
       await processTranscriptionResults(
         transcript as any,
         useSettingsStore.getState(),
-        fileInput,
+        null,
         timelineInfo.timelineId,
       );
       await onTranscriptCreated?.();
@@ -452,24 +362,18 @@ export function TranscriptionPanel({
             openModelSelector={openModelSelector}
             onOpenModelSelectorChange={setOpenModelSelector}
             isSmallScreen={isSmallScreen}
-            audioInputMode={audioInputMode}
-            onAudioInputModeChange={(mode) =>
-              updateSetting("audioInputMode", mode)
-            }
             processingSteps={processingSteps}
             progressContainerRef={progressContainerRef}
             onExportToFile={handleExportToFile}
             onViewSubtitles={onViewSubtitles}
+            onOpenMediaExplorer={onOpenMediaExplorer}
             isSubtitleViewerOpen={isSubtitleViewerOpen}
             timelineInfo={timelineInfo}
-            selectedFile={fileInput}
-            onSelectedFileChange={handleSelectedFileChange}
             onStart={handleStartTranscription}
             onCancel={handleCancelTranscription}
             onStartNewTranscription={handleStartNewTranscription}
             onRefreshAudioTracks={refreshAudioTracks}
             isProcessing={isProcessing}
-            selectedIntegration={selectedIntegration}
           />
         </div>
       </div>

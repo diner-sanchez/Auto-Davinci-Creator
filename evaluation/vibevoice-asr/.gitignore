@@ -1,0 +1,6 @@
+_work/
+artifacts/
+corpus/audio/
+corpus/*.parquet
+outputs/raw/
+

@@ -1,0 +1,121 @@
+name: Windows Build Baseline
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - "AutoSubs-App/**"
+      - ".github/workflows/windows-build.yml"
+  pull_request:
+    paths:
+      - "AutoSubs-App/**"
+      - ".github/workflows/windows-build.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-build-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TARGET_DIR: C:\ct
+
+jobs:
+  build-unsigned:
+    name: Test and package Windows x64 unsigned
+    runs-on: windows-2022
+    timeout-minutes: 90
+
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: AutoSubs-App/package-lock.json
+
+      - name: Set up stable Rust MSVC
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+
+      - name: Install Vulkan SDK
+        uses: humbletim/install-vulkan-sdk@v1.2
+        with:
+          version: 1.4.309.0
+          cache: true
+
+      - name: Ensure Vulkan runtime loader
+        shell: powershell
+        run: |
+          $vulkanLoader = Join-Path $env:SystemRoot "System32\vulkan-1.dll"
+          if (-not (Test-Path -LiteralPath $vulkanLoader)) {
+            $vulkanRuntime = Join-Path $env:VULKAN_SDK "Helpers\VulkanRT.exe"
+            if (-not (Test-Path -LiteralPath $vulkanRuntime)) {
+              throw "VulkanRT.exe was not found in the extracted Vulkan SDK."
+            }
+            $runtimeProcess = Start-Process -FilePath $vulkanRuntime -ArgumentList "/s" -NoNewWindow -Wait -PassThru
+            if ($runtimeProcess.ExitCode -ne 0) {
+              throw "Vulkan runtime installation failed with exit code $($runtimeProcess.ExitCode)."
+            }
+          }
+          if (-not (Test-Path -LiteralPath $vulkanLoader)) {
+            throw "vulkan-1.dll was not installed by the Vulkan runtime."
+          }
+
+      - name: Prepare locked dependencies and FFmpeg
+        working-directory: AutoSubs-App
+        run: npm run setup:win
+
+      - name: Build web frontend
+        working-directory: AutoSubs-App
+        run: npm run build:web
+
+      - name: Test Windows Rust workspace
+        shell: powershell
+        run: |
+          . .\AutoSubs-App\scripts\windows-build-common.ps1
+          Initialize-NativeBuildEnvironment
+          Push-Location .\AutoSubs-App\src-tauri
+          try {
+            cargo test --workspace --no-default-features --features windows --no-run
+            if ($LASTEXITCODE -ne 0) { throw "Rust workspace test compilation failed." }
+
+            # ort-sys falls back to copying provider DLLs only to the profile root
+            # when the runner cannot create symlinks. Test binaries run from deps.
+            $profileDir = Join-Path $env:CARGO_TARGET_DIR "debug"
+            $depsDir = Join-Path $profileDir "deps"
+            $directMlDll = Join-Path $profileDir "DirectML.dll"
+            if (-not (Test-Path -LiteralPath $directMlDll)) {
+              throw "DirectML.dll was not prepared by ort-sys."
+            }
+            $directMlTestDll = Join-Path $depsDir "DirectML.dll"
+            if (-not (Test-Path -LiteralPath $directMlTestDll)) {
+              Copy-Item -LiteralPath $directMlDll -Destination $directMlTestDll
+            }
+
+            cargo test -p transcription-engine --no-default-features --features windows
+            if ($LASTEXITCODE -ne 0) { throw "transcription-engine tests failed." }
+            cargo test --workspace --no-default-features --features windows
+            if ($LASTEXITCODE -ne 0) { throw "Rust workspace tests failed." }
+          } finally {
+            Pop-Location
+          }
+
+      - name: Build unsigned NSIS installer
+        working-directory: AutoSubs-App
+        run: npm run build:win
+
+      - name: Upload unsigned installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: autosubs-windows-x64-unsigned-${{ github.sha }}
+          path: C:\ct\release\bundle\nsis\*.exe
+          if-no-files-found: error
+          retention-days: 14

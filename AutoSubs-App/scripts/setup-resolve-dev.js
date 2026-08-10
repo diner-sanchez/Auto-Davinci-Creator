@@ -9,33 +9,14 @@ import { execFileSync } from 'child_process';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-// Get Resolve scripts folder path based on OS (user-specific paths)
+// Resolve-only development launcher path on Windows x64.
 function getResolveScriptsPath() {
   const platform = os.platform();
-  
-  switch (platform) {
-    case 'win32':
-      // Windows: %appdata%/Blackmagic Design/DaVinci Resolve/Support/Fusion/Scripts/Utility
-      return path.join(os.homedir(), 'AppData', 'Roaming', 'Blackmagic Design', 'DaVinci Resolve', 'Support', 'Fusion', 'Scripts', 'Utility');
-    
-    case 'darwin':
-      // macOS: User-specific path (no sudo required)
-      return path.join(os.homedir(), 'Library', 'Application Support', 'Blackmagic Design', 'DaVinci Resolve', 'Fusion', 'Scripts', 'Utility');
-    
-    case 'linux':
-      // Linux: Try /opt/resolve first, then /home/resolve
-      const optPath = '/opt/resolve/Fusion/Scripts/Utility';
-      const homePath = path.join(os.homedir(), 'resolve', 'Fusion', 'Scripts', 'Utility');
-      
-      if (fs.existsSync(optPath)) {
-        return optPath;
-      }
-      return homePath;
-    
-    default:
-      console.error(`❌ Unsupported platform: ${platform}`);
-      process.exit(1);
+  if (platform !== 'win32' || process.arch !== 'x64') {
+    console.error(`❌ Unsupported platform: ${platform}/${process.arch}. Windows x64 is required.`);
+    process.exit(1);
   }
+  return path.join(os.homedir(), 'AppData', 'Roaming', 'Blackmagic Design', 'DaVinci Resolve', 'Support', 'Fusion', 'Scripts', 'Utility');
 }
 
 // Placeholders that templates expect to have replaced with absolute paths.

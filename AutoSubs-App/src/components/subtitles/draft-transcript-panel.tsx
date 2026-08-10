@@ -1,5 +1,4 @@
 import * as React from "react";
-import { platform } from "@tauri-apps/plugin-os";
 import { X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
@@ -20,7 +19,6 @@ interface DraftTranscriptPanelProps {
    * somewhere they did not choose to be.
    */
   progress?: number;
-  isFullScreen?: boolean;
   onClose?: () => void;
 }
 
@@ -64,12 +62,10 @@ export function DraftTranscriptPanel({
   segments,
   isComplete = false,
   progress,
-  isFullScreen = false,
   onClose,
 }: DraftTranscriptPanelProps) {
   const { t } = useTranslation();
   const scrollRef = React.useRef<HTMLDivElement>(null);
-  const [isMacOs, setIsMacOs] = React.useState(true);
 
   // Once the user scrolls away from the bottom we stop following, so reading
   // back through the transcript is not fought by incoming segments.
@@ -82,14 +78,6 @@ export function DraftTranscriptPanel({
   // Active rAF id for a smooth scroll, so a new target or the end of the pass
   // can cancel it.
   const scrollAnimRef = React.useRef<number | null>(null);
-
-  React.useEffect(() => {
-    try {
-      setIsMacOs(platform() === "macos");
-    } catch {
-      setIsMacOs(false);
-    }
-  }, []);
 
   /** Scroll without the handler mistaking it for the user taking over. */
   const scrollTo = React.useCallback((el: HTMLDivElement, top: number) => {
@@ -243,16 +231,13 @@ export function DraftTranscriptPanel({
   return (
     <div className="flex h-full min-h-0 flex-col overflow-hidden">
       <div
-        className={`relative flex h-12 shrink-0 items-center justify-between gap-3 border-b pr-2 ${isFullScreen && isMacOs ? "pl-20" : "pl-4"}`}
-        data-tauri-drag-region={isMacOs ? true : undefined}
+        className="relative flex h-12 shrink-0 items-center justify-between gap-3 border-b pr-2 pl-4"
       >
         <div
           className="min-w-0 select-none"
-          data-tauri-drag-region={isMacOs ? "false" : undefined}
         >
           <h2
             className="flex items-center gap-2 font-semibold"
-            data-tauri-drag-region={isMacOs ? true : undefined}
           >
             {t("subtitles.draftTitle", "Draft transcript")}
             <span className="relative flex size-2">
@@ -263,7 +248,6 @@ export function DraftTranscriptPanel({
         </div>
         <div
           className="z-20 flex items-center"
-          data-tauri-drag-region={isMacOs ? "false" : undefined}
         >
           <Button
             type="button"

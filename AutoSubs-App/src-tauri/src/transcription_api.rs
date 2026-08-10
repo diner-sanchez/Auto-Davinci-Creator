@@ -373,7 +373,7 @@ pub async fn transcribe_audio<R: Runtime>(
             enable_dtw: options.enable_dtw.or(Some(true)), // Enable DTW for better word timestamps
             enable_flash_attn: Some(true),                 // Engine handles DTW/flash attention mutual exclusion
             use_gpu: options.enable_gpu.or(Some(true)),    // Enable GPU acceleration when available
-            gpu_device: None,                 // Use default GPU device
+            gpu_device: None,                 // Auto-select the best Vulkan device
             vad_model_path: options.vad_model_path.clone(),
             diarize_segment_model_path: options.diarize_segment_path.clone(),
             diarize_embedding_model_path: options.diarize_embedding_path.clone(),

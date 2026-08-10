@@ -8,7 +8,7 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const rootDir = path.join(__dirname, '..');
 
-const SEMVER_REGEX = /^\d+\.\d+\.\d+$/;
+const SEMVER_REGEX = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z]+(?:\.[0-9A-Za-z]+)*)?$/;
 const BUMP_TYPES = ['patch', 'minor', 'major'];
 
 function readJson(filePath) {
@@ -27,7 +27,7 @@ function getVersionFromPackageJson() {
 }
 
 function bumpSemver(version, bump) {
-  const [major, minor, patch] = version.split('.').map(Number);
+  const [major, minor, patch] = version.split('-', 1)[0].split('.').map(Number);
   if (bump === 'major') return `${major + 1}.0.0`;
   if (bump === 'minor') return `${major}.${minor + 1}.0`;
   return `${major}.${minor}.${patch + 1}`;
@@ -49,7 +49,7 @@ function resolveVersion(arg) {
   }
 
   console.error(`❌ Invalid argument: "${arg}"`);
-  console.error(`   Use one of: patch, minor, major, or an explicit version like 3.7.0`);
+  console.error(`   Use one of: patch, minor, major, or an explicit version like 3.8.1-beta.1`);
   process.exit(1);
 }
 
@@ -89,7 +89,7 @@ function updateCargoTomlVersion(filePath, version, description) {
   }
 
   const content = fs.readFileSync(filePath, 'utf-8');
-  const packageVersionPattern = /^(version\s*=\s*")[\d.]+(")/m;
+  const packageVersionPattern = /^(version\s*=\s*")[0-9A-Za-z.+-]+(")/m;
   const newContent = content.replace(packageVersionPattern, `$1${version}$2`);
 
   if (content === newContent) {
@@ -109,7 +109,7 @@ function updateCargoLockVersion(filePath, version) {
   }
 
   const content = fs.readFileSync(filePath, 'utf-8');
-  const pattern = /(\[\[package\]\]\nname\s*=\s*"autosubs"\n)version\s*=\s*"[\d.]+"/;
+  const pattern = /(\[\[package\]\]\nname\s*=\s*"autosubs"\n)version\s*=\s*"[0-9A-Za-z.+-]+"/;
   const newContent = content.replace(pattern, `$1version = "${version}"`);
 
   if (content === newContent) {
@@ -141,10 +141,11 @@ function updateVersionLua(filePath, version) {
 }
 
 function verifyFiles(version) {
+  const escapedVersion = version.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const checks = [
     { path: path.join(rootDir, 'package.json'), field: 'version' },
     { path: path.join(rootDir, 'src-tauri', 'tauri.conf.json'), field: 'version' },
-    { path: path.join(rootDir, 'src-tauri', 'Cargo.toml'), pattern: new RegExp(`^version\\s*=\\s*"${version}"`, 'm') },
+    { path: path.join(rootDir, 'src-tauri', 'Cargo.toml'), pattern: new RegExp(`^version\\s*=\\s*"${escapedVersion}"`, 'm') },
   ];
 
   if (fs.existsSync(path.join(rootDir, 'package-lock.json'))) {
@@ -175,7 +176,7 @@ function verifyFiles(version) {
   const cargoLockPath = path.join(rootDir, 'src-tauri', 'Cargo.lock');
   if (fs.existsSync(cargoLockPath)) {
     const cargoLock = fs.readFileSync(cargoLockPath, 'utf-8');
-    const lockPattern = new RegExp(`\\[\\[package\\]\\]\\nname\\s*=\\s*"autosubs"\\nversion\\s*=\\s*"${version}"`);
+    const lockPattern = new RegExp(`\\[\\[package\\]\\]\\nname\\s*=\\s*"autosubs"\\nversion\\s*=\\s*"${escapedVersion}"`);
     if (!lockPattern.test(cargoLock)) {
       console.error(`❌ Verification failed: ${path.relative(rootDir, cargoLockPath)} autosubs entry does not have version ${version}`);
       ok = false;
@@ -201,7 +202,7 @@ function main() {
     console.log('  npm run bump-version patch        # Bump patch version');
     console.log('  npm run bump-version minor        # Bump minor version');
     console.log('  npm run bump-version major        # Bump major version');
-    console.log('  npm run bump-version 3.7.0        # Set exact version');
+    console.log('  npm run bump-version 3.8.1-beta.1 # Set exact prerelease version');
     process.exit(0);
   }
 

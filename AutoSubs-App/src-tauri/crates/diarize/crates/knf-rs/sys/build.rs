@@ -46,7 +46,17 @@ fn main() {
         .map(|v| v == "1")
         .unwrap_or(false);
 
-    let profile = if cfg!(debug_assertions) { "Debug" } else { "Release" };
+    // ONNX Runtime is linked as a prebuilt Release library on Windows. Building
+    // KNF with the Debug CRT (/MDd) makes debug Cargo tests fail at link time
+    // against ORT's Release CRT (/MD). Keep the native companion on /MD for all
+    // Windows Cargo profiles; Rust debug symbols and assertions remain enabled.
+    let profile = if cfg!(windows) {
+        "Release"
+    } else if cfg!(debug_assertions) {
+        "Debug"
+    } else {
+        "Release"
+    };
 
     debug_log!("TARGET: {}", target);
     debug_log!("CARGO_MANIFEST_DIR: {}", manifest_dir);

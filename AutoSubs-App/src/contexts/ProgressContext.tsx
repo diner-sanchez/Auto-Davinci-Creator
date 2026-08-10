@@ -39,8 +39,7 @@ const STEP_ORDER = [
  * cached, so they appear dynamically only if they actually occur.
  */
 function predictedSteps(settings: ProgressSettings): string[] {
-  const steps: string[] = [];
-  if (settings.audioInputMode === 'timeline') steps.push('prepare.export');
+  const steps: string[] = ['prepare.export'];
   steps.push('prepare.normalize', 'analyze.vad');
   if (settings.enableDiarize) steps.push('analyze.diarize');
   steps.push('analyze.loading', 'transcribe');
@@ -65,7 +64,6 @@ interface ProgressSettings {
   language: string;
   enableForcedAlignment: boolean;
   enableDiarize: boolean;
-  audioInputMode: 'file' | 'timeline';
 }
 
 interface ProgressContextType {
@@ -97,7 +95,6 @@ function defaultSettings(): ProgressSettings {
     language: 'auto',
     enableForcedAlignment: false,
     enableDiarize: false,
-    audioInputMode: 'file',
   };
 }
 

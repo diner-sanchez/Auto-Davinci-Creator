@@ -1,0 +1,96 @@
+{
+  "schemaVersion": 1,
+  "evaluatedAt": "2026-08-07",
+  "decision": "rejected",
+  "eligibleForOptionalProviderAdr": false,
+  "hardware": {
+    "cpu": "AMD Ryzen 9 7940HS w/ Radeon 780M Graphics",
+    "physicalCores": 8,
+    "logicalProcessors": 16,
+    "physicalMemoryBytes": 33522008064
+  },
+  "corpus": {
+    "durationSeconds": 606.862,
+    "speakerCount": 3,
+    "segmentCount": 91,
+    "uniqueClipCount": 30,
+    "clipsRepeatedToTargetDuration": true,
+    "hotwords": ["Colombia", "Venezuela"],
+    "sourceParquetSha256": "bb057bc5c357c7a0601e57ec207e6689dfc48cedfbd7d8378f676f5f0071ba42"
+  },
+  "artifacts": {
+    "vibeModelBytes": 1695957664,
+    "vibeBinaryBytes": 3235119,
+    "whisperCacheBytes": 180411952
+  },
+  "fullCorpus": {
+    "vibeAsr": {
+      "exitCode": 3221226505,
+      "exitCodeHex": "0xC0000409",
+      "wallTimeSeconds": 2.673,
+      "peakWorkingSetBytes": 2310410240,
+      "failureStage": "VAE acoustic encoding",
+      "failure": "GGML_ASSERT(ctx->mem_buffer != NULL)",
+      "validOutput": false
+    },
+    "whisperBaseDiarization": {
+      "exitCode": 0,
+      "wallTimeSeconds": 32.123,
+      "processRtf": 0.052932,
+      "peakWorkingSetBytes": 420216832,
+      "loadProbeSeconds": 1.715,
+      "wer": 0.1659959758551308,
+      "speakerAttributionError": 0.0,
+      "meanTimestampErrorSeconds": 1.2211648351648337,
+      "hotwordRecall": 1.0,
+      "segmentCount": 120,
+      "validOutput": true
+    }
+  },
+  "diagnostic60Seconds": {
+    "whisperBaseDiarization": {
+      "wer": 0.06666666666666667,
+      "speakerAttributionError": 0.0,
+      "meanTimestampErrorSeconds": 1.5718749999999995,
+      "hotwordRecall": 1.0
+    },
+    "vibeAsrSampling": {
+      "wallTimeSeconds": 48.113,
+      "rtf": 0.7904,
+      "peakWorkingSetBytes": 15130570752,
+      "modelLoadSeconds": 1.3301,
+      "wer": 0.16666666666666666,
+      "speakerAttributionError": 1.0,
+      "meanTimestampErrorSeconds": 26.37,
+      "hotwordRecall": 1.0,
+      "whoWhenWhatValid": false
+    },
+    "vibeAsrHotwords": {
+      "context": "Colombia,Venezuela",
+      "wallTimeSeconds": 38.692,
+      "rtf": 0.6329,
+      "peakWorkingSetBytes": 15132000256,
+      "modelLoadSeconds": 1.2003,
+      "wer": 1.0,
+      "speakerAttributionError": 1.0,
+      "meanTimestampErrorSeconds": null,
+      "hotwordRecall": 0.0,
+      "whoWhenWhatValid": false,
+      "outputWasEmpty": true
+    }
+  },
+  "thresholds": {
+    "processesFullCorpusWithoutCrash": false,
+    "relativeWerImprovementDiagnostic": -1.5,
+    "speakerAttributionDeltaDiagnostic": 1.0,
+    "validWhoWhenWhat": false,
+    "passes": false
+  },
+  "limitations": [
+    "The 30 unique Common Voice clips repeat in balanced cycles to reach ten minutes.",
+    "VibeASR crashed on the full corpus, so its accuracy metrics use only the first 60 seconds.",
+    "The sample contains geographic hotwords but no political person name.",
+    "The hotword comparison is one stochastic run and is interpreted only as a robustness failure.",
+    "Mean timestamp error matches reference and hypothesis segments by temporal overlap."
+  ]
+}

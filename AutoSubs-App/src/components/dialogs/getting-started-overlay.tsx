@@ -4,7 +4,6 @@ import { getVersion } from "@tauri-apps/api/app";
 
 import { useSettingsStore } from "@/stores/settings-store";
 import { useResolve } from "@/contexts/ResolveContext";
-import { useAdobe } from "@/contexts/AdobeContext";
 import { initI18n, normalizeUiLanguage } from "@/i18n";
 import { Button } from "@/components/ui/button";
 import { models, getFirstRecommendedModelForLanguage } from "@/lib/models";
@@ -32,10 +31,7 @@ export function GettingStartedOverlay() {
   const isHydrated = useSettingsStore((s) => s.isHydrated);
   const { t } = useTranslation();
   const { timelineInfo: resolveTimeline } = useResolve();
-  const { isConnected: isPremiereConnected } = useAdobe();
-  
   const isResolveConnected = resolveTimeline.timelineId !== "";
-  const isIntegrationConnected = isResolveConnected || isPremiereConnected;
   const shouldShow = isHydrated && !onboardingCompleted;
 
   const [selection, setSelection] = React.useState<string>(() => {
@@ -123,7 +119,7 @@ export function GettingStartedOverlay() {
           </div>
         </div>
 
-        {!isIntegrationConnected && (
+        {!isResolveConnected && (
           <div className="flex items-start rounded-lg border text-amber-800 dark:text-amber-200 border-amber-200 bg-amber-50 p-3 text-sm dark:border-amber-800 dark:bg-amber-950/30">
             <p className="space-y-0.5">
               <div>{t("gettingStarted.resolveNote.openResolve")}</div>

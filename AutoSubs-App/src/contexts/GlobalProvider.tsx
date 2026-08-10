@@ -6,10 +6,8 @@ import { SubtitleDocumentProvider } from './SubtitleDocumentContext';
 import { ProgressProvider } from './ProgressContext';
 import { PresetsProvider } from './PresetsContext';
 import { ErrorDialogProvider } from './ErrorDialogContext';
-import { IntegrationProvider } from './IntegrationContext';
 import { AudioPreviewProvider } from './AudioPreviewContext';
 
-import { AdobeProvider } from './AdobeContext';
 
 interface GlobalProviderProps {
   children: React.ReactNode;
@@ -25,7 +23,6 @@ interface EditorWorkspaceProvidersProps {
  * Root provider nesting order (from outermost to innermost):
  * 1. SettingsProvider - Core settings and persistence (leaf context)
  * 2. ModelsProvider - Model management (depends on settings)
- * 3. IntegrationProvider - Active host app selection
  * 
  * Editor-specific providers are mounted by EditorWorkspaceProviders, closer to
  * the UI that actually needs host app state, subtitle document state, and progress.
@@ -38,9 +35,7 @@ export function GlobalProvider({ children }: GlobalProviderProps) {
     <ErrorDialogProvider>
       <SettingsProvider>
         <ModelsProvider>
-          <IntegrationProvider>
-            {children}
-          </IntegrationProvider>
+          {children}
         </ModelsProvider>
       </SettingsProvider>
     </ErrorDialogProvider>
@@ -50,8 +45,7 @@ export function GlobalProvider({ children }: GlobalProviderProps) {
 export function EditorWorkspaceProviders({ children }: EditorWorkspaceProvidersProps) {
   return (
     <ResolveProvider>
-      <AdobeProvider>
-        <AudioPreviewProvider>
+      <AudioPreviewProvider>
           <SubtitleDocumentProvider>
             <ProgressProvider>
               <PresetsProvider>
@@ -59,8 +53,7 @@ export function EditorWorkspaceProviders({ children }: EditorWorkspaceProvidersP
               </PresetsProvider>
             </ProgressProvider>
           </SubtitleDocumentProvider>
-        </AudioPreviewProvider>
-      </AdobeProvider>
+      </AudioPreviewProvider>
     </ResolveProvider>
   );
 }

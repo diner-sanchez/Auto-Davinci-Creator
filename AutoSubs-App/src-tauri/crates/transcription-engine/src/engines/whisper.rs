@@ -6,6 +6,81 @@ use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::sync::Mutex;
 use crate::utils::{calculate_dtw_mem_size, cs_to_s, push_segment_clamped};
 
+fn vulkan_device_preference(name: &str) -> u8 {
+    let normalized = name.to_ascii_lowercase();
+
+    // Software adapters are useful as a last resort, but should never win over
+    // a physical device when both are exposed by the Vulkan loader.
+    if normalized.contains("microsoft direct3d12")
+        || normalized.contains("basic render driver")
+    {
+        return 0;
+    }
+
+    // Prefer well-known discrete product families over integrated adapters.
+    // On hybrid Windows laptops the Vulkan loader commonly exposes the AMD
+    // integrated GPU first, even when an NVIDIA/AMD/Intel discrete GPU is also
+    // available. Using that first index caused an unrecoverable native driver
+    // crash in amdvlk64.dll during the first Whisper dispatch.
+    if normalized.contains("nvidia")
+        || normalized.contains("geforce")
+        || normalized.contains("quadro")
+        || normalized.contains("tesla")
+        || normalized.contains("radeon rx")
+        || normalized.contains("radeon pro")
+        || normalized.contains("radeon vii")
+        || normalized.contains("instinct")
+        || normalized.contains("intel arc")
+    {
+        return 2;
+    }
+
+    1
+}
+
+fn choose_vulkan_device<'a, I>(devices: I) -> Option<i32>
+where
+    I: IntoIterator<Item = (i32, &'a str)>,
+{
+    let mut best: Option<(i32, u8)> = None;
+    for (id, name) in devices {
+        let preference = vulkan_device_preference(name);
+        if best.is_none_or(|(_, best_preference)| preference > best_preference) {
+            best = Some((id, preference));
+        }
+    }
+    best.map(|(id, _)| id)
+}
+
+#[cfg(feature = "vulkan")]
+fn automatically_select_vulkan_device() -> Option<i32> {
+    let devices = whisper_rs::vulkan::list_devices();
+    for device in &devices {
+        tracing::info!(
+            device_id = device.id,
+            device_name = %device.name,
+            vram_total_mb = device.vram.total / (1024 * 1024),
+            "Vulkan device available"
+        );
+    }
+
+    let selected = choose_vulkan_device(
+        devices
+            .iter()
+            .map(|device| (device.id, device.name.as_str())),
+    );
+    if let Some(selected_id) = selected {
+        if let Some(device) = devices.iter().find(|device| device.id == selected_id) {
+            tracing::info!(
+                device_id = device.id,
+                device_name = %device.name,
+                "automatically selected Vulkan device for Whisper"
+            );
+        }
+    }
+    selected
+}
+
 type ProgressCallbackType = once_cell::sync::Lazy<Mutex<Option<Box<dyn Fn(i32) + Send + Sync>>>>;
 static PROGRESS_CALLBACK: ProgressCallbackType = once_cell::sync::Lazy::new(|| Mutex::new(None));
 
@@ -123,9 +198,20 @@ pub fn create_context(
         ctx_params.use_gpu = false;
     }
 
-    // Set GPU device if explicitly specified
-    if let Some(gpu_device) = gpu_device {
-        ctx_params.gpu_device = gpu_device; // GPU device id, default 0
+    // Respect an explicit device choice. Otherwise, on Vulkan builds choose the
+    // best physical adapter instead of trusting loader order (which is often an
+    // integrated GPU first on Windows hybrid systems).
+    let selected_gpu_device = gpu_device.or_else(|| {
+        #[cfg(feature = "vulkan")]
+        {
+            if effective_use_gpu {
+                return automatically_select_vulkan_device();
+            }
+        }
+        None
+    });
+    if let Some(gpu_device) = selected_gpu_device {
+        ctx_params.gpu_device = gpu_device;
     }
 
     // Set DTW parameters if enabled
@@ -181,6 +267,51 @@ pub fn create_context(
             tracing::debug!("created context successfuly");
             Ok(ctx)
         }
+    }
+}
+
+#[cfg(test)]
+mod device_selection_tests {
+    use super::choose_vulkan_device;
+
+    #[test]
+    fn prefers_nvidia_discrete_gpu_over_amd_integrated_gpu() {
+        let devices = [
+            (0, "AMD Radeon 780M Graphics"),
+            (1, "NVIDIA GeForce RTX 4050 Laptop GPU"),
+        ];
+
+        assert_eq!(choose_vulkan_device(devices), Some(1));
+    }
+
+    #[test]
+    fn prefers_amd_discrete_gpu_over_amd_integrated_gpu() {
+        let devices = [
+            (0, "AMD Radeon 780M Graphics"),
+            (1, "AMD Radeon RX 7900 XTX"),
+        ];
+
+        assert_eq!(choose_vulkan_device(devices), Some(1));
+    }
+
+    #[test]
+    fn ignores_software_adapter_when_physical_gpu_exists() {
+        let devices = [
+            (0, "Microsoft Direct3D12 (AMD Radeon 780M Graphics)"),
+            (1, "AMD Radeon 780M Graphics"),
+        ];
+
+        assert_eq!(choose_vulkan_device(devices), Some(1));
+    }
+
+    #[test]
+    fn preserves_loader_order_when_devices_have_equal_preference() {
+        let devices = [
+            (0, "AMD Radeon 780M Graphics"),
+            (1, "Intel UHD Graphics"),
+        ];
+
+        assert_eq!(choose_vulkan_device(devices), Some(0));
     }
 }
 

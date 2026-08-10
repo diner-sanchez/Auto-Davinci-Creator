@@ -1,5 +1,4 @@
 import * as React from "react";
-import { platform } from "@tauri-apps/plugin-os";
 import {
   FileUp,
   History,
@@ -27,8 +26,6 @@ import { TranscriptStatusRow } from "@/components/subtitles/transcript-status-ro
 import { TranscriptHistoryPopover } from "@/components/subtitles/transcript-history-popover";
 import { useSubtitleDocument } from "@/contexts/SubtitleDocumentContext";
 import { useResolve } from "@/contexts/ResolveContext";
-import { useAdobe } from "@/contexts/AdobeContext";
-import { useIntegration } from "@/contexts/IntegrationContext";
 import { useSettingsStore } from "@/stores/settings-store";
 import { useOutputPanelStore } from "@/stores/output-panel-store";
 import { useAudioPreview } from "@/contexts/AudioPreviewContext";
@@ -39,7 +36,6 @@ import { type SubtitleDocumentListItem } from "@/utils/file-utils";
 
 interface SubtitleViewerPanelProps {
   isOpen?: boolean;
-  isFullScreen?: boolean;
   onClose?: () => void;
   transcriptDocuments: SubtitleDocumentListItem[];
   isLoadingTranscriptDocuments: boolean;
@@ -330,7 +326,6 @@ function SubtitleContent({
 
 export function SubtitleViewerPanel({
   isOpen = true,
-  isFullScreen = false,
   onClose,
   transcriptDocuments,
   isLoadingTranscriptDocuments,
@@ -346,7 +341,6 @@ export function SubtitleViewerPanel({
   const [matchCount, setMatchCount] = React.useState(0);
   const [isAddingToTimeline, setIsAddingToTimeline] = React.useState(false);
   const [justSent, setJustSent] = React.useState(false);
-  const [isMacOs, setIsMacOs] = React.useState(true);
   const searchInputRef = React.useRef<HTMLInputElement>(null);
 
   const {
@@ -371,18 +365,7 @@ export function SubtitleViewerPanel({
     jumpToTime: resolveJumpToTime,
   } = useResolve();
 
-  const {
-    timelineInfo: adobeTimeline,
-    pushToTimeline: adobePush,
-    jumpToTime: adobeJumpToTime,
-  } = useAdobe();
-
-  const { selectedIntegration } = useIntegration();
-  const isAdobeActive =
-    selectedIntegration === "premiere" ||
-    selectedIntegration === "aftereffects";
-
-  const timelineInfo = isAdobeActive ? adobeTimeline : resolveTimeline;
+  const timelineInfo = resolveTimeline;
 
   // The store keeps `expanded` true through the sheet's exit animation, but
   // the viewer's chrome — title, document actions, header rule — should revert
@@ -391,16 +374,8 @@ export function SubtitleViewerPanel({
   const requestCloseOutputPanel = useOutputPanelStore((s) => s.requestClose);
   const resetOutputPanel = useOutputPanelStore((s) => s.reset);
 
-  const pushToTimeline = isAdobeActive
-    ? (
-        filename?: string,
-        _selectedTemplate?: string,
-        _selectedOutputTrack?: string,
-        _presetSettings?: Record<string, unknown>,
-      ) => adobePush(filename)
-    : resolvePush;
-
-  const jumpToTime = isAdobeActive ? adobeJumpToTime : resolveJumpToTime;
+  const pushToTimeline = resolvePush;
+  const jumpToTime = resolveJumpToTime;
 
   const { seekToTime: seekAudioPreview } = useAudioPreview();
   const { showError } = useErrorDialog();
@@ -421,14 +396,6 @@ export function SubtitleViewerPanel({
   React.useEffect(() => {
     setJustSent(false);
   }, [subtitles]);
-
-  React.useEffect(() => {
-    try {
-      setIsMacOs(platform() === "macos");
-    } catch {
-      setIsMacOs(true);
-    }
-  }, []);
 
   // Reopening the viewer should always land on the transcript, never on a
   // sheet left expanded from a previous session.
@@ -469,9 +436,7 @@ export function SubtitleViewerPanel({
   }, [searchCaseSensitive, searchQuery, searchWholeWord]);
 
   const canReplace = Boolean(searchQuery.trim());
-  const isIntegrationConnected = isAdobeActive
-    ? Boolean(adobeTimeline?.timelineId)
-    : Boolean(resolveTimeline?.timelineId);
+  const isIntegrationConnected = Boolean(resolveTimeline?.timelineId);
   const shellClassName = "flex h-full min-h-0 flex-col overflow-hidden";
   const headerClassName = "shrink-0 p-3 pt-0 pb-1";
 
@@ -539,8 +504,7 @@ export function SubtitleViewerPanel({
   return (
     <div className={shellClassName}>
       <div
-        className={`flex h-12 shrink-0 items-center justify-between gap-3 border-b pr-2 transition-colors duration-150 ${outputActive ? "border-border" : "border-transparent"} ${isFullScreen && isMacOs ? "pl-24" : "pl-4"}`}
-        data-tauri-drag-region={isMacOs ? true : undefined}
+        className={`flex h-12 shrink-0 items-center justify-between gap-3 border-b pr-2 pl-4 transition-colors duration-150 ${outputActive ? "border-border" : "border-transparent"}`}
       >
         <div className="min-w-0">
           {/* The drag attribute has to be on the element the pointer actually
@@ -548,14 +512,12 @@ export function SubtitleViewerPanel({
               the text hits the h2, not its wrapper. */}
           <h2
             className="font-semibold select-none truncate"
-            data-tauri-drag-region={isMacOs ? true : undefined}
           >
             {outputActive ? t("output.title") : t("subtitles.title")}
           </h2>
         </div>
         <div
           className="z-20 flex items-center"
-          data-tauri-drag-region={isMacOs ? "false" : undefined}
         >
           {/* Document actions belong to the transcript, so they go away while
               the output sheet is up. That leaves only the panel close here,
@@ -614,11 +576,10 @@ export function SubtitleViewerPanel({
       <OutputPanel
         timelineInfo={timelineInfo}
         isConnected={isIntegrationConnected}
-        selectedIntegration={selectedIntegration as any}
-        templates={isAdobeActive ? [] : resolveTemplates}
-        templatesLoading={!isAdobeActive && resolveTemplatesLoading}
-        templatesLoaded={isAdobeActive || resolveTemplatesLoaded}
-        onLoadTemplates={isAdobeActive ? undefined : refreshResolveTemplates}
+        templates={resolveTemplates}
+        templatesLoading={resolveTemplatesLoading}
+        templatesLoaded={resolveTemplatesLoaded}
+        onLoadTemplates={refreshResolveTemplates}
         onAddToTimeline={handleAddToTimeline}
         onExport={handleExport}
         isAdding={isAddingToTimeline}

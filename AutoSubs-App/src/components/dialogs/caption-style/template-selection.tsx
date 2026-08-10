@@ -1,7 +1,6 @@
 import * as React from "react"
 import { Check, Loader2 } from "lucide-react"
 import { useTranslation } from "react-i18next"
-import { useIntegration } from "@/contexts/IntegrationContext"
 import { CaptionPreset, Template } from "@/types"
 import { Label } from "@/components/ui/label"
 import {
@@ -85,7 +84,6 @@ export function CaptionTemplateSelectionContent({
     hasAnimatedTemplate,
 }: CaptionTemplateSelectionContentProps) {
     const { t } = useTranslation()
-    const { selectedIntegration } = useIntegration()
 
     React.useEffect(() => {
         if (templatesLoaded && mode === "animated" && !hasAnimatedTemplate) {
@@ -107,12 +105,7 @@ export function CaptionTemplateSelectionContent({
     }
 
     if (!templatesLoading && templateLoadError) {
-        const integrationLabel =
-            selectedIntegration === "davinci"
-                ? "DaVinci Resolve"
-                : selectedIntegration === "premiere"
-                  ? "Adobe Premiere Pro"
-                  : "Adobe After Effects"
+        const integrationLabel = "DaVinci Resolve"
         return (
             <div className="flex h-[296px] items-center justify-center text-center text-sm font-medium text-muted-foreground">
                 {t("addToTimeline.template.connectTo", {

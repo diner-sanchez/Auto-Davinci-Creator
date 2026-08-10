@@ -1,6 +1,13 @@
 import { invoke } from '@tauri-apps/api/core';
 import { getSubtitleDocumentPath, getAudioExportDir } from '@/utils/file-utils';
-import { Speaker, Template } from '@/types';
+import {
+  ExplorerValidation,
+  FolderContentsResponse,
+  MediaPoolFoldersResponse,
+  Speaker,
+  Template,
+  TimelinesResponse,
+} from '@/types';
 
 /**
  * Error thrown when the AutoSubs Lua server (inside Resolve) reports a failure
@@ -132,6 +139,46 @@ export async function getTimelineInfo() {
     ...data,
     templates: [],
   };
+}
+
+export async function getMediaPoolFolders(): Promise<MediaPoolFoldersResponse> {
+  const data = await callResolve({ func: 'GetMediaPoolFolders' }, 15);
+  throwIfError(data, 'GetMediaPoolFolders');
+  return data as MediaPoolFoldersResponse;
+}
+
+export async function getFolderContents(
+  folderId: string,
+  includeSubfolders: boolean,
+): Promise<FolderContentsResponse> {
+  const data = await callResolve({
+    func: 'GetFolderContents',
+    folderId,
+    includeSubfolders,
+  }, 30);
+  throwIfError(data, 'GetFolderContents');
+  return data as FolderContentsResponse;
+}
+
+export async function getTimelines(): Promise<TimelinesResponse> {
+  const data = await callResolve({ func: 'GetTimelines' }, 15);
+  throwIfError(data, 'GetTimelines');
+  return data as TimelinesResponse;
+}
+
+export async function validateExplorerSelection(
+  folderId: string,
+  timelineId: string,
+  includeSubfolders: boolean,
+): Promise<ExplorerValidation> {
+  const data = await callResolve({
+    func: 'ValidateExplorerSelection',
+    folderId,
+    timelineId,
+    includeSubfolders,
+  }, 30);
+  throwIfError(data, 'ValidateExplorerSelection');
+  return data as ExplorerValidation;
 }
 
 export async function getTemplates(): Promise<Template[]> {

@@ -479,6 +479,577 @@ function GetVersion()
     return { version = VERSION }
 end
 
+-- Read-only Media Pool and timeline discovery used by the editor workspace.
+-- All methods below are documented in Resolve's installed scripting README.
+-- IDs come from Resolve and remain stable for the lifetime of the project.
+local function call_or(object, methodName, fallback, ...)
+    if object == nil or type(object[methodName]) ~= "function" then
+        return fallback
+    end
+    local ok, result = pcall(object[methodName], object, ...)
+    if not ok or result == nil then
+        return fallback
+    end
+    return result
+end
+
+local function call_table(object, methodName, ...)
+    local result = call_or(object, methodName, {}, ...)
+    return type(result) == "table" and result or {}
+end
+
+local function folder_id(folder)
+    return tostring(call_or(folder, "GetUniqueId", ""))
+end
+
+local function find_media_pool_folder(folder, wantedId, parentPath)
+    local name = tostring(call_or(folder, "GetName", ""))
+    local path = (parentPath == nil or parentPath == "") and name or (parentPath .. "/" .. name)
+    if folder_id(folder) == wantedId then
+        return folder, path
+    end
+    for _, child in ipairs(call_table(folder, "GetSubFolderList")) do
+        local match, matchPath = find_media_pool_folder(child, wantedId, path)
+        if match then
+            return match, matchPath
+        end
+    end
+    return nil
+end
+
+local function marker_list(item)
+    local result = {}
+    for frame, marker in pairs(call_table(item, "GetMarkers")) do
+        if type(marker) ~= "table" then marker = {} end
+        table.insert(result, {
+            frame = tonumber(frame) or 0,
+            color = marker.color or "",
+            name = marker.name or "",
+            note = marker.note or "",
+            duration = tonumber(marker.duration) or 0,
+            customData = marker.customData or ""
+        })
+    end
+    table.sort(result, function(a, b) return a.frame < b.frame end)
+    return result
+end
+
+local function first_property(properties, names)
+    for _, name in ipairs(names) do
+        local value = properties[name]
+        if value ~= nil and tostring(value) ~= "" then
+            return tostring(value)
+        end
+    end
+    return ""
+end
+
+local image_extensions = {
+    jpg = true, jpeg = true, png = true, tif = true, tiff = true,
+    bmp = true, gif = true, dpx = true, exr = true
+}
+
+local function classify_media(item, properties)
+    local clipType = string.lower(first_property(properties, { "Type", "Clip Type" }))
+    if call_or(item, "GetTimeline", nil) ~= nil then return "timeline" end
+    if string.find(clipType, "compound", 1, true) then return "compound" end
+    local filePath = string.lower(first_property(properties, { "File Path", "Path" }))
+    local extension = string.match(filePath, "%.([^%.\\/]*)$")
+    if image_extensions[extension or ""] or
+        string.find(clipType, "still", 1, true) or string.find(clipType, "image", 1, true) then
+        return "image"
+    end
+    local resolution = first_property(properties, { "Resolution" })
+    local audioChannels = first_property(properties, { "Audio Ch", "Audio Channels" })
+    if resolution == "" and (audioChannels ~= "" or string.find(clipType, "audio", 1, true) or
+            string.find(clipType, "аудио", 1, true) or string.find(clipType, "オーディオ", 1, true) or
+            string.find(clipType, "오디오", 1, true) or string.find(clipType, "音频", 1, true)) then
+        return "audio"
+    end
+    if clipType == "" then return "unknown" end
+    return "video"
+end
+
+local function is_offline(properties)
+    local status = string.lower(first_property(properties, { "Online Status", "Status", "Offline" }))
+    return status == "offline" or status == "true" or status == "1" or
+        status == "hors ligne" or status == "sin conexión" or status == "не в сети" or
+        status == "オフライン" or status == "오프라인" or status == "离线"
+end
+
+local function serialize_media_item(item, folder, folderPath)
+    local properties = call_table(item, "GetClipProperty")
+    local metadata = call_table(item, "GetMetadata")
+    local kind = classify_media(item, properties)
+    local offline = is_offline(properties)
+    local id = call_or(item, "GetUniqueId", "")
+    if id == "" then id = call_or(item, "GetMediaId", "") end
+
+    return {
+        id = tostring(id),
+        name = tostring(call_or(item, "GetName", first_property(properties, { "Clip Name" }))),
+        folderId = folder_id(folder),
+        folderPath = folderPath,
+        kind = kind,
+        eligible = (kind == "video" or kind == "audio") and not offline,
+        offline = offline,
+        filePath = first_property(properties, { "File Path", "Path" }),
+        duration = first_property(properties, { "Duration" }),
+        frameRate = first_property(properties, { "FPS", "Frame Rate" }),
+        resolution = first_property(properties, { "Resolution" }),
+        codec = first_property(properties, { "Video Codec", "Codec" }),
+        audioChannels = first_property(properties, { "Audio Ch", "Audio Channels" }),
+        dateCreated = first_property(properties, { "Date Created", "Date Added" }),
+        startTimecode = first_property(properties, { "Start TC", "Start Timecode" }),
+        clipColor = tostring(call_or(item, "GetClipColor", "")),
+        markers = marker_list(item),
+        metadata = metadata,
+        properties = properties
+    }
+end
+
+local function serialize_folder(folder, parentId, parentPath)
+    local name = tostring(call_or(folder, "GetName", ""))
+    local path = parentPath == "" and name or (parentPath .. "/" .. name)
+    local children = {}
+    for _, child in ipairs(call_table(folder, "GetSubFolderList")) do
+        table.insert(children, serialize_folder(child, folder_id(folder), path))
+    end
+    return {
+        id = folder_id(folder),
+        parentId = parentId or "",
+        name = name,
+        path = path,
+        clipCount = #call_table(folder, "GetClipList"),
+        stale = call_or(folder, "GetIsFolderStale", false) == true,
+        children = children
+    }
+end
+
+local function collect_folder_items(folder, folderPath, includeSubfolders, output)
+    for _, item in ipairs(call_table(folder, "GetClipList")) do
+        table.insert(output, serialize_media_item(item, folder, folderPath))
+    end
+    if includeSubfolders then
+        for _, child in ipairs(call_table(folder, "GetSubFolderList")) do
+            local childName = tostring(call_or(child, "GetName", ""))
+            collect_folder_items(child, folderPath .. "/" .. childName, true, output)
+        end
+    end
+end
+
+local function count_folder_media(folder, includeSubfolders, stats)
+    for _, item in ipairs(call_table(folder, "GetClipList")) do
+        local properties = call_table(item, "GetClipProperty")
+        local kind = classify_media(item, properties)
+        local offline = is_offline(properties)
+        stats.total = stats.total + 1
+        if (kind == "video" or kind == "audio") and not offline then
+            stats.eligible = stats.eligible + 1
+        end
+        if offline then stats.hasOffline = true end
+    end
+    if includeSubfolders then
+        for _, child in ipairs(call_table(folder, "GetSubFolderList")) do
+            count_folder_media(child, true, stats)
+        end
+    end
+end
+
+function GetMediaPoolFolders()
+    refresh_project()
+    local root = mediaPool:GetRootFolder()
+    local current = mediaPool:GetCurrentFolder()
+    return {
+        projectId = tostring(project:GetUniqueId()),
+        projectName = tostring(project:GetName()),
+        currentFolderId = current and folder_id(current) or folder_id(root),
+        root = serialize_folder(root, nil, "")
+    }
+end
+
+function GetFolderContents(folderId, includeSubfolders)
+    refresh_project()
+    local root = mediaPool:GetRootFolder()
+    local folder, folderPath = find_media_pool_folder(root, tostring(folderId or ""))
+    if not folder then
+        return make_error("Media Pool folder not found", "The selected folder no longer exists in the current project")
+    end
+
+    local items = {}
+    collect_folder_items(folder, folderPath, includeSubfolders == true, items)
+    return {
+        folderId = folder_id(folder),
+        folderName = tostring(folder:GetName()),
+        folderPath = folderPath,
+        includeSubfolders = includeSubfolders == true,
+        items = items
+    }
+end
+
+local function serialize_track(timeline, trackType, index)
+    return {
+        index = index,
+        name = tostring(call_or(timeline, "GetTrackName", trackType .. " " .. index, trackType, index)),
+        enabled = call_or(timeline, "GetIsTrackEnabled", true, trackType, index) == true,
+        locked = call_or(timeline, "GetIsTrackLocked", false, trackType, index) == true,
+        subtype = tostring(call_or(timeline, "GetTrackSubType", "", trackType, index))
+    }
+end
+
+local function serialize_tracks(timeline, trackType)
+    local tracks = {}
+    local count = tonumber(call_or(timeline, "GetTrackCount", 0, trackType)) or 0
+    for index = 1, count do
+        table.insert(tracks, serialize_track(timeline, trackType, index))
+    end
+    return tracks
+end
+
+local function serialize_timeline(timeline, currentId)
+    local id = tostring(call_or(timeline, "GetUniqueId", ""))
+    local width = tostring(call_or(timeline, "GetSetting", "", "timelineResolutionWidth"))
+    local height = tostring(call_or(timeline, "GetSetting", "", "timelineResolutionHeight"))
+    return {
+        id = id,
+        name = tostring(call_or(timeline, "GetName", "")),
+        current = id == currentId,
+        startFrame = tonumber(call_or(timeline, "GetStartFrame", 0)) or 0,
+        endFrame = tonumber(call_or(timeline, "GetEndFrame", 0)) or 0,
+        startTimecode = tostring(call_or(timeline, "GetStartTimecode", "")),
+        frameRate = tostring(call_or(timeline, "GetSetting", "", "timelineFrameRate")),
+        resolution = width ~= "" and height ~= "" and (width .. "x" .. height) or "",
+        tracks = {
+            video = serialize_tracks(timeline, "video"),
+            audio = serialize_tracks(timeline, "audio"),
+            subtitle = serialize_tracks(timeline, "subtitle")
+        }
+    }
+end
+
+function GetTimelines()
+    refresh_project()
+    local current = project:GetCurrentTimeline()
+    local currentId = current and tostring(current:GetUniqueId()) or ""
+    local timelines = {}
+    for index = 1, project:GetTimelineCount() do
+        local timeline = project:GetTimelineByIndex(index)
+        if timeline then
+            table.insert(timelines, serialize_timeline(timeline, currentId))
+        end
+    end
+    return {
+        projectId = tostring(project:GetUniqueId()),
+        projectName = tostring(project:GetName()),
+        currentTimelineId = currentId,
+        timelines = timelines
+    }
+end
+
+function ValidateExplorerSelection(folderId, timelineId, includeSubfolders)
+    refresh_project()
+    local errors = {}
+    local warnings = {}
+    local root = mediaPool:GetRootFolder()
+    local folder = find_media_pool_folder(root, tostring(folderId or ""))
+    if not folder then
+        table.insert(errors, "folder_not_found")
+    end
+
+    local target = nil
+    for index = 1, project:GetTimelineCount() do
+        local timeline = project:GetTimelineByIndex(index)
+        if timeline and tostring(timeline:GetUniqueId()) == tostring(timelineId or "") then
+            target = timeline
+            break
+        end
+    end
+    if not target then
+        table.insert(errors, "timeline_not_found")
+    end
+
+    local eligibleCount = 0
+    local totalCount = 0
+    if folder then
+        local stats = { total = 0, eligible = 0, hasOffline = false }
+        count_folder_media(folder, includeSubfolders == true, stats)
+        totalCount = stats.total
+        eligibleCount = stats.eligible
+        if totalCount == 0 then table.insert(errors, "folder_empty") end
+        if totalCount > 0 and eligibleCount == 0 then table.insert(errors, "no_eligible_media") end
+        if stats.hasOffline then table.insert(warnings, "contains_offline_media") end
+    end
+
+    if target then
+        local unlockedVideoTrack = false
+        for _, track in ipairs(serialize_tracks(target, "video")) do
+            if not track.locked then unlockedVideoTrack = true break end
+        end
+        if not unlockedVideoTrack then table.insert(warnings, "no_unlocked_video_track") end
+    end
+
+    return {
+        valid = #errors == 0,
+        errors = errors,
+        warnings = warnings,
+        eligibleCount = eligibleCount,
+        totalCount = totalCount
+    }
+end
+
+local function find_media_pool_item_by_id(folder, targetId)
+    for _, item in ipairs(call_table(folder, "GetClipList")) do
+        local id = tostring(call_or(item, "GetUniqueId", ""))
+        if id == "" then id = tostring(call_or(item, "GetMediaId", "")) end
+        if id == targetId then return item end
+    end
+    for _, child in ipairs(call_table(folder, "GetSubFolderList")) do
+        local item = find_media_pool_item_by_id(child, targetId)
+        if item then return item end
+    end
+    return nil
+end
+
+local function find_timeline_by_id(targetId)
+    for index = 1, project:GetTimelineCount() do
+        local timeline = project:GetTimelineByIndex(index)
+        if timeline and tostring(call_or(timeline, "GetUniqueId", "")) == targetId then
+            return timeline
+        end
+    end
+    return nil
+end
+
+local function sequence_error(code, message, detail, rolledBack)
+    return {
+        error = true,
+        code = code,
+        message = message,
+        detail = tostring(detail or ""),
+        rolledBack = rolledBack == true
+    }
+end
+
+local function rollback_sequence_timeline(target, previous, requestedName)
+    if previous then
+        pcall(function() project:SetCurrentTimeline(previous) end)
+    end
+    local ok, deleted = pcall(function()
+        return mediaPool:DeleteTimelines({ target })
+    end)
+    if ok and deleted then return true end
+
+    -- A failed rollback must remain unmistakable in Resolve for manual recovery.
+    pcall(function() target:SetName("[INCOMPLETO] " .. tostring(requestedName)) end)
+    return false
+end
+
+local function all_tracks_locked(timeline, trackType)
+    local count = tonumber(call_or(timeline, "GetTrackCount", 0, trackType)) or 0
+    if count == 0 then return false end
+    for index = 1, count do
+        if not call_or(timeline, "GetIsTrackLocked", false, trackType, index) then
+            return false
+        end
+    end
+    return true
+end
+
+local function verified_timeline_item(items, source, mediaPoolItemId, recordFrame)
+    local expectedEnd = recordFrame + (tonumber(source.durationFrames) or 0)
+    local firstDetail = nil
+    for _, timelineItem in ipairs(items) do
+        local itemMedia = call_or(timelineItem, "GetMediaPoolItem", nil)
+        local itemMediaId = itemMedia and tostring(call_or(itemMedia, "GetUniqueId", "")) or ""
+        local sourceStart = tonumber(call_or(timelineItem, "GetSourceStartFrame", -1))
+        local sourceEnd = tonumber(call_or(timelineItem, "GetSourceEndFrame", -1))
+        local timelineStart = tonumber(call_or(timelineItem, "GetStart", -1))
+        local timelineEnd = tonumber(call_or(timelineItem, "GetEnd", -1))
+        local timelineRangeMatches = timelineStart == recordFrame and
+            timelineEnd ~= nil and math.abs(timelineEnd - expectedEnd) <= 1
+        if itemMediaId == mediaPoolItemId and
+            sourceStart == tonumber(source.startFrame) and
+            sourceEnd == tonumber(source.endFrame) and
+            timelineRangeMatches then
+            return timelineItem
+        end
+        if not firstDetail then
+            firstDetail = string.format(
+                "media=%s source=%s..%s timeline=%s..%s expected=%s/%s..%s",
+                itemMediaId, tostring(sourceStart), tostring(sourceEnd),
+                tostring(timelineStart), tostring(timelineEnd), mediaPoolItemId,
+                tostring(source.startFrame), tostring(source.endFrame))
+        end
+    end
+    return nil, firstDetail or "Resolve returned no verifiable timeline item"
+end
+
+-- Creates a new editorial timeline from a server-validated preflight. Every
+-- range and marker is verified against Resolve. Any partial write is rolled
+-- back by deleting the newly created/duplicated timeline.
+function CreateSequenceTimeline(preflight)
+    refresh_project()
+    if type(preflight) ~= "table" or type(preflight.clips) ~= "table" or #preflight.clips == 0 then
+        return sequence_error("timeline_sequence_empty", "Timeline preflight is empty")
+    end
+    if tostring(preflight.token or "") == "" then
+        return sequence_error("timeline_preflight_token_missing", "Timeline preflight token is missing")
+    end
+    local requestedFrameRate = tonumber(preflight.timelineFrameRate)
+    if not requestedFrameRate or requestedFrameRate <= 0 then
+        return sequence_error("timeline_frame_rate_invalid", "Timeline frame rate is invalid")
+    end
+
+    local root = mediaPool:GetRootFolder()
+    local resolved = {}
+    for index, clip in ipairs(preflight.clips) do
+        local item = find_media_pool_item_by_id(root, tostring(clip.mediaPoolItemId or ""))
+        if not item then
+            return sequence_error(
+                "timeline_media_reference_missing",
+                "A Media Pool item no longer exists",
+                tostring(clip.sourceName or clip.mediaPoolItemId or index))
+        end
+        table.insert(resolved, { source = clip, item = item })
+    end
+
+    local previous = project:GetCurrentTimeline()
+    local target = nil
+    if preflight.mode == "DUPLICATE" then
+        local source = find_timeline_by_id(tostring(preflight.sourceTimelineId or ""))
+        if not source then
+            return sequence_error(
+                "timeline_duplicate_source_missing",
+                "Timeline to duplicate no longer exists")
+        end
+        local ok, duplicated = pcall(function()
+            return source:DuplicateTimeline(tostring(preflight.timelineName))
+        end)
+        if ok then target = duplicated end
+    else
+        local ok, created = pcall(function()
+            return mediaPool:CreateEmptyTimeline(tostring(preflight.timelineName))
+        end)
+        if ok then target = created end
+    end
+    if not target then
+        return sequence_error("timeline_create_failed", "Could not create timeline")
+    end
+    if not project:SetCurrentTimeline(target) then
+        local rolledBack = rollback_sequence_timeline(target, previous, preflight.timelineName)
+        return sequence_error(
+            "timeline_activate_failed",
+            "Could not activate created timeline",
+            nil,
+            rolledBack)
+    end
+
+    local actualFrameRate = tonumber(call_or(target, "GetSetting", "", "timelineFrameRate"))
+    if not actualFrameRate or math.abs(actualFrameRate - requestedFrameRate) > 0.001 then
+        local detail = string.format(
+            "expected=%s actual=%s", tostring(requestedFrameRate), tostring(actualFrameRate))
+        local rolledBack = rollback_sequence_timeline(target, previous, preflight.timelineName)
+        return sequence_error(
+            "timeline_frame_rate_mismatch",
+            "Created timeline frame rate does not match preflight",
+            detail,
+            rolledBack)
+    end
+
+    local timelineStartFrame = tonumber(call_or(target, "GetStartFrame", 0)) or 0
+    local baseFrame = timelineStartFrame
+    if preflight.mode == "DUPLICATE" then
+        baseFrame = tonumber(call_or(target, "GetEndFrame", baseFrame)) or baseFrame
+    end
+
+    local written = {}
+    for _, entry in ipairs(resolved) do
+        local source = entry.source
+        local recordFrame = baseFrame + (tonumber(source.recordFrame) or 0)
+        local clipInfo = {
+            mediaPoolItem = entry.item,
+            startFrame = tonumber(source.startFrame),
+            endFrame = tonumber(source.endFrame),
+            recordFrame = recordFrame
+        }
+        local appendOk, appendResult = pcall(function()
+            return mediaPool:AppendToTimeline({ clipInfo })
+        end)
+        if not appendOk or type(appendResult) ~= "table" or #appendResult == 0 then
+            local code = "timeline_append_failed"
+            if all_tracks_locked(target, "video") then code = "timeline_video_tracks_locked"
+            elseif all_tracks_locked(target, "audio") then code = "timeline_audio_tracks_locked" end
+            local detail = appendOk and "AppendToTimeline returned no items" or tostring(appendResult)
+            local rolledBack = rollback_sequence_timeline(target, previous, preflight.timelineName)
+            return sequence_error(code, "Resolve could not append a planned clip", detail, rolledBack)
+        end
+
+        local timelineItem, verifyDetail = verified_timeline_item(
+            appendResult,
+            source,
+            tostring(source.mediaPoolItemId or ""),
+            recordFrame)
+        if not timelineItem then
+            local rolledBack = rollback_sequence_timeline(target, previous, preflight.timelineName)
+            return sequence_error(
+                "timeline_range_verification_failed",
+                "Resolve inserted a clip with an unexpected range",
+                verifyDetail,
+                rolledBack)
+        end
+
+        local markerFrame = recordFrame - timelineStartFrame
+        local markerOk, markerResult = pcall(function()
+            return target:AddMarker(
+                markerFrame,
+                "Blue",
+                "AutoSubs " .. tostring(#written + 1),
+                tostring(source.sourceName or ""),
+                math.max(1, tonumber(source.durationFrames) or 1),
+                tostring(preflight.token))
+        end)
+        if not markerOk or not markerResult then
+            local rolledBack = rollback_sequence_timeline(target, previous, preflight.timelineName)
+            return sequence_error(
+                "timeline_marker_failed",
+                "Resolve could not add a traceability marker",
+                markerOk and "AddMarker returned false" or tostring(markerResult),
+                rolledBack)
+        end
+        local markers = call_table(target, "GetMarkers")
+        local marker = markers[markerFrame] or markers[tostring(markerFrame)]
+        if type(marker) ~= "table" or tostring(marker.customData or "") ~= tostring(preflight.token) then
+            local rolledBack = rollback_sequence_timeline(target, previous, preflight.timelineName)
+            return sequence_error(
+                "timeline_marker_verification_failed",
+                "Resolve did not preserve the traceability marker",
+                tostring(markerFrame),
+                rolledBack)
+        end
+
+        table.insert(written, {
+            sequenceItemId = tostring(source.sequenceItemId or ""),
+            mediaPoolItemId = tostring(source.mediaPoolItemId or ""),
+            timelineItemId = tostring(call_or(timelineItem, "GetUniqueId", "")),
+            startFrame = tonumber(source.startFrame),
+            endFrame = tonumber(source.endFrame),
+            recordFrame = recordFrame,
+            markerFrame = markerFrame
+        })
+    end
+
+    return {
+        preflightToken = tostring(preflight.token or ""),
+        timelineId = tostring(call_or(target, "GetUniqueId", "")),
+        timelineName = tostring(call_or(target, "GetName", preflight.timelineName)),
+        status = "COMPLETED",
+        appendedItems = #written,
+        expectedItems = #resolved,
+        markerCount = #written,
+        clips = written
+    }
+end
+
 -- Get a list of possible output tracks for subtitles
 get_video_tracks = function()
     local tracks = {}
@@ -2119,6 +2690,22 @@ function StartServer()
                                 print("[AutoSubs Server] Retrieving Timeline Info...")
                                 local timelineInfo = GetTimelineInfo()
                                 body = safe_json(timelineInfo)
+                            elseif data.func == "GetMediaPoolFolders" then
+                                print("[AutoSubs Server] Retrieving Media Pool folders...")
+                                body = safe_json(GetMediaPoolFolders())
+                            elseif data.func == "GetFolderContents" then
+                                print("[AutoSubs Server] Retrieving Media Pool folder contents...")
+                                body = safe_json(GetFolderContents(data.folderId, data.includeSubfolders))
+                            elseif data.func == "GetTimelines" then
+                                print("[AutoSubs Server] Retrieving project timelines...")
+                                body = safe_json(GetTimelines())
+                            elseif data.func == "ValidateExplorerSelection" then
+                                print("[AutoSubs Server] Validating Media Pool selection...")
+                                body = safe_json(ValidateExplorerSelection(data.folderId, data.timelineId,
+                                    data.includeSubfolders))
+                            elseif data.func == "CreateSequenceTimeline" then
+                                print("[AutoSubs Server] Creating editorial sequence timeline...")
+                                body = safe_json(CreateSequenceTimeline(data.preflight))
                             elseif data.func == "GetTemplates" then
                                 print("[AutoSubs Server] Retrieving Templates...")
                                 local templates = GetTemplates()

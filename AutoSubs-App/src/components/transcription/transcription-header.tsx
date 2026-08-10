@@ -1,8 +1,6 @@
-import * as React from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { PanelRight, RotateCcw } from "lucide-react";
+import { FolderTree, PanelRight, RotateCcw } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { platform } from "@tauri-apps/plugin-os";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import {
@@ -16,6 +14,7 @@ import { SettingsDropdown } from "./settings-dropdown";
 
 interface TranscriptionHeaderProps {
   onViewSubtitles?: () => void;
+  onOpenMediaExplorer?: () => void;
   isSubtitleViewerOpen?: boolean;
 }
 
@@ -97,19 +96,11 @@ function UpdateStatusIndicator({
 
 export function TranscriptionHeader({
   onViewSubtitles,
+  onOpenMediaExplorer,
   isSubtitleViewerOpen = false,
 }: TranscriptionHeaderProps) {
   const { t } = useTranslation();
-  const [isMacOs, setIsMacOs] = React.useState(true);
   const { phase, percentage, version } = useUpdateStatus();
-
-  React.useEffect(() => {
-    try {
-      setIsMacOs(platform() === "macos");
-    } catch {
-      setIsMacOs(true);
-    }
-  }, []);
 
   const shouldShowUpdateStatus =
     phase === "downloading" ||
@@ -121,12 +112,10 @@ export function TranscriptionHeader({
   return (
     <>
       <div
-        className={`flex h-12 shrink-0 items-center justify-between gap-3 border-b mb-2 pr-2 ${isMacOs ? "pl-20" : "pl-4"}`}
-        data-tauri-drag-region={isMacOs ? true : undefined}
+        className="flex h-12 shrink-0 items-center justify-between gap-3 border-b mb-2 pr-2 pl-4"
       >
         <div
           className="min-w-0"
-          data-tauri-drag-region={isMacOs ? "false" : undefined}
         >
           {shouldShowUpdateStatus ? (
             <UpdateStatusIndicator
@@ -140,8 +129,25 @@ export function TranscriptionHeader({
         </div>
         <div
           className="flex shrink-0 items-center"
-          data-tauri-drag-region={isMacOs ? "false" : undefined}
         >
+          {onOpenMediaExplorer && (
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  aria-label={t("navigation.mediaExplorer")}
+                  onClick={onOpenMediaExplorer}
+                >
+                  <FolderTree />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent side="bottom">
+                {t("navigation.mediaExplorer")}
+              </TooltipContent>
+            </Tooltip>
+          )}
           <SettingsDropdown />
           {onViewSubtitles && !isSubtitleViewerOpen && (
             <Tooltip>

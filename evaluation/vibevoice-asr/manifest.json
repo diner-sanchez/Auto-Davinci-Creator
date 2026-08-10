@@ -1,0 +1,44 @@
+{
+  "schemaVersion": 1,
+  "evaluatedAt": "2026-08-07",
+  "runtime": {
+    "repository": "https://github.com/microsoft/VibeASR.cpp.git",
+    "commit": "5cbce71c65911a7e10639ac13b6ab6929e4c8f9e",
+    "license": "MIT"
+  },
+  "model": {
+    "repository": "microsoft/VibeVoice-ASR-BitNet",
+    "revision": "66e78021ab8f5f06133d1ab421ba4d348bda97c9",
+    "license": "MIT",
+    "files": [
+      {
+        "name": "vibeasr-lm-i2_s-embed-q6_k.gguf",
+        "sizeBytes": 992877600,
+        "sha256": "fbe273d8dc2f2433bb25f849e19d77ea65aaa2188d12c20cee987ab6f321e002"
+      },
+      {
+        "name": "vibeasr-vae-encoder-i8_s.gguf",
+        "sizeBytes": 703080064,
+        "sha256": "4941c82608c253ec066b5cc74d3dd11a5c8fef96cccbc5b87359ef0fe4338df6"
+      }
+    ]
+  },
+  "communityFork": {
+    "repository": "https://github.com/vibevoice-community/VibeVoice.git",
+    "commit": "07cb79feadd2d3fd7f47530d4c964a12857936a0",
+    "assessment": "not_a_product_dependency"
+  },
+  "corpus": {
+    "source": "Mozilla Common Voice 17.0 Spanish via Thermostatic/CommonVoice-17.0-Spanish",
+    "repository": "Thermostatic/CommonVoice-17.0-Spanish",
+    "ref": "refs/convert/parquet",
+    "revision": "8a726f5dedaf73ce1ad66be4d6575b8f2b4cf1c0",
+    "file": "default/train/0000.parquet",
+    "sizeBytes": 484748571,
+    "sha256": "bb057bc5c357c7a0601e57ec207e6689dfc48cedfbd7d8378f676f5f0071ba42",
+    "license": "CC0-1.0",
+    "targetDurationSeconds": 600,
+    "speakerCount": 3,
+    "identificationAttempted": false
+  }
+}

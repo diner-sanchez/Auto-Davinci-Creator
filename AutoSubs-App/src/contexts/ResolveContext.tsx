@@ -2,7 +2,6 @@ import React, { createContext, useContext, useState, useRef, useEffect, useCallb
 import { toast } from 'sonner';
 import { Template, TimelineInfo } from '@/types';
 import { getTimelineInfo, getTemplates, cancelExport, addSubtitlesToTimeline, ResolveApiError } from '@/api/resolve-api';
-import { useIntegration } from '@/contexts/IntegrationContext';
 import { useSettingsStore } from '@/stores/settings-store';
 import { validateExportedAudioFile } from '@/utils/file-utils';
 
@@ -18,7 +17,7 @@ interface ResolveContextType {
   refresh: () => Promise<void>;
   refreshTemplates: () => Promise<Template[]>;
   pushToTimeline: (filename?: string, selectedTemplate?: string, selectedOutputTrack?: string, presetSettings?: Record<string, unknown>) => Promise<void>;
-  getSourceAudio: (audioInputMode: "file" | "timeline", fileInput: string | null, inputTracks: string[]) => Promise<{ path: string, offset: number } | null>;
+  getSourceAudio: (inputTracks: string[]) => Promise<{ path: string, offset: number } | null>;
   setIsExporting: (isExporting: boolean) => void;
   setExportProgress: (progress: number) => void;
   cancelExport: () => Promise<any>;
@@ -29,7 +28,6 @@ interface ResolveContextType {
 const ResolveContext = createContext<ResolveContextType | null>(null);
 
 export function ResolveProvider({ children }: { children: React.ReactNode }) {
-  const { selectedIntegration } = useIntegration();
   const exportRange = useSettingsStore((s) => s.exportRange);
   const [timelineInfo, setTimelineInfo] = useState<TimelineInfo>({ name: "", timelineId: "", templates: [], inputTracks: [], outputTracks: [], projectName: "" });
   const [templates, setTemplates] = useState<Template[]>([]);
@@ -83,14 +81,6 @@ export function ResolveProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     let cancelled = false;
 
-    if (selectedIntegration !== "davinci") {
-      setTimelineInfo(emptyTimelineInfo);
-      setTemplates([]);
-      setTemplatesLoading(false);
-      setTemplatesLoaded(false);
-      return;
-    }
-
     let inFlight = false;
     const pollTimeline = async () => {
       if (cancelled || inFlight) return;
@@ -127,7 +117,7 @@ export function ResolveProvider({ children }: { children: React.ReactNode }) {
       startupTimers.forEach((timer) => window.clearTimeout(timer));
       window.clearInterval(interval);
     };
-  }, [selectedIntegration, templates, refresh]);
+  }, [templates, refresh]);
 
   async function pushToTimeline(
     filename?: string,
@@ -161,13 +151,11 @@ export function ResolveProvider({ children }: { children: React.ReactNode }) {
     }
   }
 
-  // Function to get source audio based on current mode
+  // Export source audio from the active Resolve timeline.
   const getSourceAudio = async (
-    audioInputMode: "file" | "timeline",
-    fileInput: string | null,
     inputTracks: string[]
   ): Promise<{ path: string, offset: number } | null> => {
-    if (timelineInfo && audioInputMode === "timeline") {
+    if (timelineInfo) {
       // Reset cancellation flag at the start of export
       cancelRequestedRef.current = false;
       setIsExporting(true);
@@ -283,9 +271,8 @@ export function ResolveProvider({ children }: { children: React.ReactNode }) {
         setExportProgress(0);
         throw error;
       }
-    } else {
-      return { path: fileInput || "", offset: 0 };
     }
+    return null;
   };
 
   return (
