@@ -51,6 +51,24 @@ jobs:
           version: 1.4.309.0
           cache: true
 
+      - name: Ensure Vulkan runtime loader
+        shell: powershell
+        run: |
+          $vulkanLoader = Join-Path $env:SystemRoot "System32\vulkan-1.dll"
+          if (-not (Test-Path -LiteralPath $vulkanLoader)) {
+            $vulkanRuntime = Join-Path $env:VULKAN_SDK "Helpers\VulkanRT.exe"
+            if (-not (Test-Path -LiteralPath $vulkanRuntime)) {
+              throw "VulkanRT.exe was not found in the extracted Vulkan SDK."
+            }
+            $runtimeProcess = Start-Process -FilePath $vulkanRuntime -ArgumentList "/s" -NoNewWindow -Wait -PassThru
+            if ($runtimeProcess.ExitCode -ne 0) {
+              throw "Vulkan runtime installation failed with exit code $($runtimeProcess.ExitCode)."
+            }
+          }
+          if (-not (Test-Path -LiteralPath $vulkanLoader)) {
+            throw "vulkan-1.dll was not installed by the Vulkan runtime."
+          }
+
       - name: Prepare locked dependencies and FFmpeg
         working-directory: AutoSubs-App
         run: npm run setup:win
