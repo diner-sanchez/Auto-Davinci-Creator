@@ -66,6 +66,19 @@ jobs:
           Initialize-NativeBuildEnvironment
           Push-Location .\AutoSubs-App\src-tauri
           try {
+            cargo test --workspace --no-default-features --features windows --no-run
+            if ($LASTEXITCODE -ne 0) { throw "Rust workspace test compilation failed." }
+
+            # ort-sys falls back to copying provider DLLs only to the profile root
+            # when the runner cannot create symlinks. Test binaries run from deps.
+            $profileDir = Join-Path $env:CARGO_TARGET_DIR "debug"
+            $depsDir = Join-Path $profileDir "deps"
+            $directMlDll = Join-Path $profileDir "DirectML.dll"
+            if (-not (Test-Path -LiteralPath $directMlDll)) {
+              throw "DirectML.dll was not prepared by ort-sys."
+            }
+            Copy-Item -LiteralPath $directMlDll -Destination $depsDir -Force
+
             cargo test -p transcription-engine --no-default-features --features windows
             if ($LASTEXITCODE -ne 0) { throw "transcription-engine tests failed." }
             cargo test --workspace --no-default-features --features windows
